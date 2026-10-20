@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Ember app icon: a layered flame on a dark tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+ <path android:fillColor="#FF1B1512" android:pathData="M10,0h28a10,10 0,0 1,10 10v28a10,10 0,0 1,-10 10H10a10,10 0,0 1,-10 -10V10a10,10 0,0 1,10 -10z"/>
+ <path android:fillColor="#33F26B1D" android:pathData="M24,43a15,4 0,1 0,0.01 0z"/>
+ <path android:fillColor="#FFF26B1D" android:pathData="M24,7C29,14 35,19 35,28C35,35 30,40 24,40C18,40 13,35 13,28C13,22 17,19 19,13C20,17 22,19 24,20C24,15 23,11 24,7Z"/>
+ <path android:fillColor="#FFFFA933" android:pathData="M24,19C27,23 30,26 30,31C30,35 27,37.5 24,37.5C21,37.5 18,35 18,31C18,28 20,26 21,23.5C22,25.5 23,26.5 24,26.5C24,24 23,21.5 24,19Z"/>
+ <path android:fillColor="#FFFFE6A6" android:pathData="M24,28.5C26,30.5 27,32 27,34A3,3 0,0 1,21 34C21,32 22,30.5 24,28.5Z"/>
+</vector>

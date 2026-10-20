@@ -1,0 +1,27 @@
+name: Android and recovery checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.0.12077973'
+      - run: ./tests/run-jvm-tests.sh
+      - run: python3 tests/test_wifi_recovery.py
+      - run: |
+          for script in features/*/src/main/assets/oppopilot/*/*.sh; do sh -n "$script"; done
+      - run: ./gradlew assembleDebug lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ember-test
+          path: app/build/outputs/apk/debug/app-debug.apk

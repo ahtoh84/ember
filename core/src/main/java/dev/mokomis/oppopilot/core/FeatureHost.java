@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.mokomis.oppopilot.core;
+
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+
+public interface FeatureHost {
+  RootExecutor root();
+
+  <T> void task(String label, Callable<T> work, Consumer<T> done);
+
+  /** Confirms with a specific verb on the button, e.g. "Turn on" or "Uninstall". */
+  void confirm(String title, String message, String action, Runnable run);
+
+  default void confirm(String title, String message, Runnable action) {
+    confirm(title, message, "Apply", action);
+  }
+
+  void openFeature(String id);
+
+  void showApp(String packageName);
+
+  void message(String message);
+}

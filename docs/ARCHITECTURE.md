@@ -1,0 +1,70 @@
+# Architecture
+
+## Boundaries
+
+- `app`: navigation, operation hosting, shared Apps catalogue, Overview and Recovery. MainActivity knows the registry, not device commands. AppsFeature composes the public audio/display repositories.
+- `core`: Feature/FeatureHost contracts, the `Fix` explanation model, the design system (`Views` components, semantic dark/light colors, theme preference), shared icons, AndroidAssets adapter, injectable AssetSource, RootExecutor and shell quoting/staging/guards. RootExecutor and device repositories can run in JVM integration harnesses without an Android Activity.
+- `features/audio`: full-document policy editor and online-override lifecycle. Reuses the established root backup store so migration cannot overwrite the original baseline.
+- `features/display`: refresh rule mapping/repository and the Vector entry point. Hook metadata is packaged by app; libxposed is compile-only. All firmware methods resolve before hooks install; partial hook installation is undone on an ordinary setup failure.
+- `features/wifi`: capability configuration and driver lifecycle are separate repositories. Nontrivial boot/install/recovery logic is in readable shell assets. Driver bytes are generated from a matching device module.
+- `features/gpu`: manual sysfs control and an optional one-shot root boot script. No Android foreground watcher.
+- `features/controller`: root service lifecycle, bounded localhost protocol client, native C daemon and its reproducible NDK asset build.
+- `features/tools`: optional wireless-debug recovery. Adding this independent module required a registry entry and Gradle dependency, not changes to the main activity or root transport.
+
+Feature modules depend only on core. There is no feature-to-feature dependency, downloaded script/plugin loader, global tuning preset, custom client code or cloud service. This is a deliberately small Android-platform implementation; moving to another UI toolkit does not require rewriting the repositories.
+
+## Operation flow
+
+Screen → FeatureHost confirmation → serialized worker → repository → shared RootExecutor → compatibility/ownership guard → feature lock and staged write → readback/recovery → result.
+
+- RootExecutor uses independent stdin/stdout workers, an output bound and a whole-process timeout. A preflight failure's diagnostic survives an early-closing input pipe. A timeout is not a claim that every privileged descendant rolled back; the UI directs the user to inspect recovery markers.
+- Shell.quote handles external text. Package identifiers, frequencies, action values and controller settings are allowlisted before interpolation.
+- AssetSource makes script/native payload input injectable; the Android adapter reads packaged assets and the integration harness reads the same source/generated assets.
+- FeatureHost keeps long operations off the UI thread and blocks overlapping controls. Root-side locks also guard operations across process/UI lifetimes; Wi-Fi capability and driver work share one lock.
+- View creation does not write state, grant permissions, change root preferences or start optional services.
+- Operation history records labels/outcomes locally, not root outputs, tokens or device identifiers.
+
+## Persistent state and ownership
+
+| Area | State | Behavior |
+|---|---|---|
+| Audio | Existing `/data/oplus/multimedia/opd2515-audio-manager` | Original override, stock hash and expected current hash. Conflicting writes and incomplete transactions stop later writes. |
+| Refresh | Existing `persist.opdrr.*` properties | Compatible with the old hook. Known collisions in the loaded launcher catalogue stop writes; namespace migration is future work. |
+| Wi-Fi | `/data/adb/oppopilot/wifi` | Original boot backup; exact patched driver; choices, pending marker and boot-specific last-load record. Files are root-owned and not exposed to app storage. |
+| Controller | `/data/adb/oppopilot/controller` | Native asset, private runtime token, original config/boot backups and supervisor metadata. Existing daemon config remains at its legacy path for compatibility. |
+| GPU | `/data/adb/oppopilot/gpu` | Optional startup frequency and known boot hash. Manual original values also retained under the manager root. |
+| Developer tools | `/data/adb/oppopilot/developer` | Prior helper backup and staged boot metadata. Current debugging switch is separate from boot/reconnect policy. |
+
+Unknown boot-file changes are not overwritten silently. Root-side backups survive APK removal. Normal script failures have rollback paths where implemented; abrupt death/power loss can leave retained markers/locks requiring deliberate recovery. These files are not a power-loss-proof database.
+
+## Status and restart semantics
+
+- Audio policy eligibility is not observed stream selection; raw requires audio restart, MMAP requires reboot.
+- Refresh properties are not proof of an active hook or rendered frame rate. Report the display observation separately.
+- Driver staging is not loading. A known module load plus wlan0 existence is not network association; inspect Android's Wi-Fi state separately.
+- `loaded-boot` records the last manager-verified load in this boot; another root tool can still change the running driver afterwards.
+- Thermal command submission is not threshold readback; no verified firmware readback exists here.
+- Native daemon update stages an executable by rename; Start/reboot activates it. Physical rumble requires the controller and a human/hardware observation.
+- GPU startup and debug boot helpers are optional. Staging their script is not a passed reboot test.
+
+## Update strategy
+
+Driver/controller backend update controls preserve choices and original baselines while staging new scripts/binaries. They do not pretend a running kernel module or native executable was replaced merely because a file changed. Keep script-format/protocol changes backward-compatible or add a deliberate state migration before changing stored formats. Retain source provenance and compatible licensing.
+
+## Setup checklist
+
+On first start (and from Recovery) MainActivity shows `SetupChecklist` before the main screens. It runs the app's base `Requirement`s (supported device, KernelSU app, root granted, KernelSU active) and then every feature's `requirements()`, in order, on the shared worker. Checks are read-only and may return MET, MISSING or UNKNOWN (for example, when root isn't available yet or a log has rolled over). Items not met show why they matter, directions, an official download link and a shortcut to KernelSU. Proceed is always available; with required items missing it asks first. Completion is stored locally (`ui` preferences, `setup.v1`).
+
+## Design system and explanations
+
+The app opens in dark mode; a toggle in the navigation switches to light and is remembered. MainActivity applies the choice as a night-mode configuration override, so `values-night` colors and themes (including dialogs) follow it. Features use only the semantic `op_*` colors and `Views` components, so both themes stay consistent.
+
+Every fix is described once, by its owning feature, as a `Fix`: a one-line summary, the problem, how Ember fixes it, and caveats including what is unverified. Feature pages show it in a `fixCard` above that fix's status and controls; dashboard cards show the summary as "Fixes: …". Explanations must not claim an improvement that has not been measured.
+
+Navigation is a side rail on screens at least 600 dp wide and scrollable tabs below that. Page content is capped at a readable width. Long operations show a blocking progress card naming the operation; confirmations name the action on their button; failures explain what to do next.
+
+## Dashboard contract
+
+Each Feature may contribute DashboardControl snapshots through its dashboard method. Reads and actions stay inside the owning feature module. The app groups cards by feature under a count of active, off and unknown controls, and renders responsive cards with a text-labeled state pill (green ON, red OFF, gray unknown or per app), the problem each control fixes, green/red switches and links to the feature page. Confirmations precede mutations; switches keep the prior state until the operation finishes and snapshots are read again. Failures in one feature produce an unknown card without hiding other feature states. Per-app audio and display rules link to Apps instead of presenting a global override.
+
+MainActivity supplies serialized work and navigation through FeatureHost.openFeature. The Apps page loads on construction, uses a weighted full-height list, filters locally, and exposes per-row refresh selection and audio eligibility. Shared visual helpers keep detailed feature pages consistent; those pages read status on entry as well.
