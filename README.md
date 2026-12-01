@@ -8,6 +8,19 @@
 
 Release APKs are signed with this certificate (SHA-256): `78:7C:E7:64:E1:08:21:73:C0:E8:F0:37:AB:33:F8:F3:AC:A7:A6:AD:A9:E8:69:85:6E:C0:06:A3:40:A1:52:E0`. Check with `apksigner verify --print-certs Ember-1.2.0.apk`.
 
+**Installing:** this release is signed with a different key from Mokomis's releases and from debug builds, so Android won't install it over them. Uninstall the old Ember first. That loses its root grant, Vector scope and history, but not root helpers or device settings.
+
+**Requirements and Install steps: 
+1. Firmware OPD2515_17.0.0.103(CN01)
+2. Google app installed
+3. Shizuku installed and activated via adb : https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api
+4. KernelSU apk installed: https://github.com/tiann/KernelSU/releases/tag/v3.3.1
+5. Timer root to gain root (get here and compile:https://github.com/osamaassolimany-ui/TimerRoot or get build below
+-     a. open timer root it should show shizuku activated, select prepare. Wait a few seconds, then select get root shell. Wait as it should take about a minute and you should have temporary root access and kernelsu should be active in jailbreak mode
+
+6. Install kernelsu modules Zgysk next: https://github.com/Dr-TSNG/ZygiskNext and JingMatrix/Vector: https://github.com/JingMatrix/Vector  IMPORTANT DONT REBOOT as youll lose root, dismiss reboot dialog, and go to mainscreeen on kernelsu and do a softreboot.
+7. Install the ember apk below, grant superuser access in kernelsu, and open vector in system notifications then enable all 4 required apps for ember to work properly (com.google.android.googlequicksearchbox, com.android.systemui, com.android.launcher, and system_server) apply and soft reboot.
+8. Open ember app and follow instruction, enable features as desired.
 ## Why Ember exists
 
 The OPPO Pad Mini has the hardware for a great small tablet for game streaming: a 144 Hz screen, Wi-Fi 7 and a capable Adreno GPU. Out of the box, ColorOS and the stock firmware hold much of that back:
