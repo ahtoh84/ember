@@ -1,6 +1,6 @@
 # Ember
 
-**One root app that fixes what holds the OPPO Pad Mini (OPD2515) back, especially for game streaming.**
+**One root app that fixes what holds the OPPO Pad Mini (OPD2515) back, especially for game streaming. Now updated for ColorOS 17 china ROM on temproot with Google AI integrations and another feature or 2**
 
 > **One exact firmware: OPD2515_17.0.0.103(CN01), ColorOS 17 (V17.0.0) on Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k` using Ttimerroot exploit to gain kernelsu access in jailbreak mode (temporary).** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (hey google hotword, hold bottom bar for Circle to Search, hold power button for gemini) and an LHDC allowlist that fixes the lack of lhdc support. The Wi-Fi driver patch only fits that build's driver; root operations refuse other ColorOS/Android versions, and the setup checklist flags any other build or kernel. Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
 
@@ -100,11 +100,10 @@ Opening a screen does not change device settings or migrate services. The existi
 
 Refresh control still needs Zygisk Next and Vector/libxposed API 102. To switch the embedded hook:
 
-1. In Vector, disable **OPD2515 Refresh Manager**.
-2. Enable **Ember**, scoped to **System Framework** (`system`). For Google Integrations, also tick **System UI**, **System Launcher** and **Google**, and turn ColorCTS off.
+1. In Vector/LSPOSED Enable **Ember**, scoped to **System Framework** (`system`). For Google Integrations, also tick **System UI**, **System Launcher** and **Google**.
 3. Do a KernelSU soft reboot (Ember's side bar, or KernelSU → Reboot → Soft reboot) and verify a foreground app at 60/120/144 Hz.
 
-Never run both refresh hooks together. The old loaded hook can serve Ember's compatible properties before migration. The app does not silently edit Vector's database, and it never starts a full reboot: with a temporary root a full reboot loses root. It only soft reboots when you ask. Known launcher-package hash collisions are refused before any write; the inherited legacy hash namespace is preserved for compatibility.
+Never run both refresh hooks together. The old loaded hook can serve Ember's compatible properties before migration. The app does not silently edit LSPOSED database, and it never starts a full reboot: with a temporary root a full reboot loses root. It only soft reboots when you ask. Known launcher-package hash collisions are refused before any write; the inherited legacy hash namespace is preserved for compatibility.
 
 ### Audio
 
