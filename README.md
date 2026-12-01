@@ -2,7 +2,7 @@
 
 **One root app that fixes what holds the OPPO Pad Mini (OPD2515) back, especially for game streaming.**
 
-> **One exact firmware: OPD2515_17.0.0.103(CN01), ColorOS 17 (V17.0.0) on Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`.** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (from ColorCTS) and an LHDC allowlist. The Wi-Fi driver patch only fits that build's driver; root operations refuse other ColorOS/Android versions, and the setup checklist flags any other build or kernel. Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
+> **One exact firmware: OPD2515_17.0.0.103(CN01), ColorOS 17 (V17.0.0) on Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k` using Ttimerroot exploit to gain kernelsu access in jailbreak mode (temporary).** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (hey google hotword, hold bottom bar for Circle to Search, hold power button for gemini) and an LHDC allowlist that fixes the lack of lhdc support. The Wi-Fi driver patch only fits that build's driver; root operations refuse other ColorOS/Android versions, and the setup checklist flags any other build or kernel. Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
 
 **Version 1.2** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
 
