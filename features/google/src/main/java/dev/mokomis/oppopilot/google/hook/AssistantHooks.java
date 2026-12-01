@@ -181,6 +181,63 @@ final class AssistantHooks {
     return gsaAppId;
   }
 
+  // ---- Keep the Google app awake ----
+
+  private static volatile boolean keptLogged;
+  private static volatile Method packageName;
+
+  /**
+   * ColorOS's Hans freezer freezes background apps, and it freezes the Google app's processes too,
+   * including :interactor, which hosts the voice interaction and hotword detection services. A
+   * frozen interactor can't hear "Hey Google" or open the assistant from the power button. Hans
+   * freezes through HansCGroup.hansFreezeLocked(OplusHansPackage, reason), which returns whether the
+   * freeze happened and marks nothing frozen when it doesn't, a path Hans already handles. Refuse
+   * it for the Google app only, while "Hey Google" or the power-button switch is on. Other apps and
+   * Android's own cached-app freezer are untouched.
+   */
+  static void installKeepAwake(ClassLoader cl) {
+    Class<?> cgroup = HookEnv.optionalClass(cl, "com.android.server.hans.freeze.HansCGroup");
+    if (cgroup == null) {
+      HookEnv.info("Hans freezer not found; Google app freezing not changed");
+      return;
+    }
+    int n = 0;
+    for (Method m : cgroup.getDeclaredMethods()) {
+      if (!m.getName().equals("hansFreezeLocked")
+          || m.getReturnType() != boolean.class
+          || m.getParameterCount() < 1) continue;
+      HookEnv.hook(
+          m,
+          chain -> {
+            if (!(HookEnv.on(GoogleSettings.HOTWORD) || HookEnv.on(GoogleSettings.POWER_KEY)))
+              return chain.proceed();
+            if (!GSA.equals(hansPackageName(chain.getArg(0)))) return chain.proceed();
+            if (!keptLogged) {
+              keptLogged = true;
+              HookEnv.info("kept the Google app from being frozen by ColorOS (reason: "
+                  + (chain.getArgs().size() > 1 ? chain.getArg(1) : "?") + ")");
+            }
+            return false;
+          });
+      n++;
+    }
+    HookEnv.info("keep-Google-awake hooks: " + n);
+  }
+
+  private static String hansPackageName(Object hansPackage) {
+    if (hansPackage == null) return null;
+    try {
+      Method m = packageName;
+      if (m == null) {
+        m = hansPackage.getClass().getMethod("getPkgName");
+        packageName = m;
+      }
+      return (String) m.invoke(hansPackage);
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
   // ---- Power button ----
 
   private static Field breenoFlag, hasGoogleFlag;

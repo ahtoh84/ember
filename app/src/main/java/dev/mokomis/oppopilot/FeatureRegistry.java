@@ -17,6 +17,7 @@ public final class FeatureRegistry {
     return Collections.unmodifiableList(
         Arrays.asList(
             new OverviewFeature(),
+            new dev.mokomis.oppopilot.updates.UpdatesFeature(),
             new AppsFeature(),
             new WifiFeature(),
             new GpuFeature(),

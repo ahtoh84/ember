@@ -10,6 +10,7 @@
 - `features/gpu`: manual sysfs control and an optional one-shot root boot script. No Android foreground watcher.
 - `features/controller`: root service lifecycle, bounded localhost protocol client, native C daemon and its reproducible NDK asset build.
 - `features/google`: Google Integrations, merged from ColorCTS. `GoogleRepository` writes root-only `persist.ember.google.*` properties; `hook/GoogleModuleEntry` is a second Vector entry class in Ember's module (scope: System Framework, System UI, System Launcher, Google) that reads them. A switch's hooks install only when it was on as the process started and pass through once it's turned off, so OFF is immediate and ON needs a soft reboot.
+- `features/updates`: blocks ColorOS system updates by disabling the update app; registered first so it leads the dashboard.
 - `features/tools`: optional wireless-debug recovery. Adding this independent module required a registry entry and Gradle dependency, not changes to the main activity or root transport.
 
 Feature modules depend only on core. There is no feature-to-feature dependency, downloaded script/plugin loader, global tuning preset, custom client code or cloud service. This is a deliberately small Android-platform implementation; moving to another UI toolkit does not require rewriting the repositories.
@@ -40,6 +41,8 @@ Ember runs on a temporary (non-persistent) KernelSU root, so it never starts a f
 | GPU | `/data/adb/oppopilot/gpu` | Optional startup frequency and known boot hash. Manual original values also retained under the manager root. |
 | Google | `persist.ember.google.{cts,hold,delay,hotword,powerkey,guard}` | Root-only properties; unset or invalid values read as defaults (all switches off). Writes are refused while ColorCTS is enabled in Vector. Import from ColorCTS reads its private `settings.xml` through root. Hey Google also sets/clears `voice_interaction_service` when it is Google's. |
 | LHDC | `/data/adb/oppopilot/lhdc`, `/data/adb/post-fs-data.d/oppopilot-lhdc.sh` | Prefix list, built interop list, helper hash and last status. Refused while the `lhdc_allowlist` KernelSU module is enabled or another tool's bind is on the file; failed readback restores the previous list. The stock file is never modified. |
+| System updates | `/data/adb/oppopilot/updates/disabled` | Records whether Ember disabled `com.oplus.ota`. Turning the block off re-enables the update app however it was disabled, as an explicit user choice. |
+| Breeno | `/data/adb/oppopilot/google/breeno-disabled` | Breeno packages Ember disabled because a Google assistant switch was on. Only these are re-enabled automatically; packages disabled outside Ember are left alone (`core/PackageSwitch`). |
 | Developer tools | `/data/adb/oppopilot/developer` | Prior helper backup and staged boot metadata. Current debugging switch is separate from boot/reconnect policy. |
 
 Unknown boot-file changes are not overwritten silently. Root-side backups survive APK removal. Normal script failures have rollback paths where implemented; abrupt death/power loss can leave retained markers/locks requiring deliberate recovery. These files are not a power-loss-proof database.

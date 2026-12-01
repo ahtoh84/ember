@@ -37,6 +37,8 @@ public final class GoogleModuleEntry extends XposedModule {
     if (HookEnv.on(GoogleSettings.CTS)) run("contextual search", () -> ContextualSearchHooks.install(cl));
     if (HookEnv.on(GoogleSettings.HOTWORD)) run("Hey Google", () -> AssistantHooks.installHotword(cl));
     if (HookEnv.on(GoogleSettings.POWER_KEY)) run("power button", () -> AssistantHooks.installPowerKey(cl));
+    if (HookEnv.on(GoogleSettings.HOTWORD) || HookEnv.on(GoogleSettings.POWER_KEY))
+      run("keep Google awake", () -> AssistantHooks.installKeepAwake(cl));
     if (HookEnv.on(GoogleSettings.GUARD)) run("app guard", () -> AppGuardHooks.install(cl));
     HookEnv.info("Google integrations ready in system");
   }

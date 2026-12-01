@@ -32,8 +32,8 @@ public final class GoogleFeature implements Feature {
               + " Google app only, the device reports itself as a Pixel. You can set how long to"
               + " hold and a short delay before the search opens.",
           "Needs the Google app installed and enabled, and works best with Google as the default"
-              + " digital assistant. Breeno's long-press screen recognition is replaced while this"
-              + " is on. ColorOS updates can rename the classes the hooks look for."
+              + " digital assistant. Breeno is disabled while this or another Google assistant"
+              + " feature is on. ColorOS updates can rename the classes the hooks look for."
               + CAVEAT_RESTART);
 
   public static final Fix HOTWORD =
@@ -46,9 +46,13 @@ public final class GoogleFeature implements Feature {
               + " firmware the Google app is an ordinary app. Android also drops it as the voice"
               + " service at every startup for the same reason.",
           "Reports those permissions as granted to the Google app only, keeps Google as the voice"
-              + " service when it's the selected assistant, and restores it after startup. Turning"
+              + " service when it's the selected assistant, and restores it after startup. ColorOS's"
+              + " background freezer (Hans) is also stopped from freezing the Google app, whose"
+              + " voice process has to stay awake to hear the wake word. Turning"
               + " it on or off also stops the Google app so it starts fresh.",
-          "Google must be the default digital assistant. Not checked here with the screen off or"
+          "Google must be the default digital assistant, and you need to set up Voice Match"
+              + " once in the Google app: Settings → Google Assistant → \"Hey Google\" & Voice"
+              + " Match. Not checked here with the screen off or"
               + " under battery saver."
               + CAVEAT_RESTART);
 
@@ -61,7 +65,8 @@ public final class GoogleFeature implements Feature {
               + " is off and the Google app is a system app. China builds fail both checks, and"
               + " SystemUI drops the power-button assist request.",
           "For that one call, ColorOS's checks are told Breeno is off and Google is present, and"
-              + " power-button assist requests open the voice session directly.",
+              + " power-button assist requests open the voice session directly. The Google app is"
+              + " kept from being frozen in the background so the session can open.",
           "Google must be the default digital assistant." + CAVEAT_RESTART);
 
   public static final Fix GUARD =
@@ -220,7 +225,9 @@ public final class GoogleFeature implements Feature {
     }
 
     toggle(Views.fixCard(body, HOTWORD), s, repo, h, refresh, GoogleSettings.HOTWORD, "\"Hey Google\"",
-        "The voice service is updated and the Google app is stopped so it starts fresh.");
+        "The voice service is updated and the Google app is stopped so it starts fresh. Then set"
+            + " up Voice Match in the Google app (Settings → Google Assistant → \"Hey Google\" &"
+            + " Voice Match) if you haven't.");
     toggle(Views.fixCard(body, POWER_KEY), s, repo, h, refresh, GoogleSettings.POWER_KEY,
         "Power button opens the assistant", null);
     toggle(Views.fixCard(body, GUARD), s, repo, h, refresh, GoogleSettings.GUARD, "Protect Google apps", null);
@@ -310,6 +317,22 @@ public final class GoogleFeature implements Feature {
       action(card, h, refresh, "Turn on…", "Let the assistant see the screen?",
           "Turns on \"Use text from screen\" and \"Use screenshot\" for the default assistant.",
           "Turn on", repo::allowScreenContext, null);
+
+    PackageSwitch.State b = s.breeno;
+    if (b != null) {
+      boolean off = b.allDisabled();
+      boolean any = !b.states.values().stream().allMatch("absent"::equals);
+      Views.statusRow(
+          card,
+          "Breeno (ColorOS assistant)",
+          !any ? null : off,
+          !any ? "Not installed" : off ? (b.ours.isEmpty() ? "Disabled" : "Disabled by Ember") : "Enabled");
+      Views.caption(
+          card,
+          "Disabled automatically while Circle to Search, \"Hey Google\" or the power-button"
+              + " assistant is on, so it can't compete for the gesture bar, power button or wake word."
+              + " Ember only re-enables packages it disabled itself.");
+    }
 
     Views.callout(
         card,
@@ -402,7 +425,14 @@ public final class GoogleFeature implements Feature {
             h.confirm(
                 on ? "Turn off " + label + "?" : "Turn on " + label + "?",
                 (on ? "ColorOS's own behaviour returns straight away." : "Takes effect after a soft reboot.")
-                    + (sideEffect == null ? "" : " " + sideEffect),
+                    + (sideEffect == null ? "" : " " + sideEffect)
+                    + (Arrays.asList(GoogleRepository.REPLACES_BREENO).contains(key)
+                        ? on
+                            ? " If no other Google assistant feature is on, Breeno is re-enabled"
+                                + " (only what Ember disabled)."
+                            : " Breeno (ColorOS's assistant and its screen recognition)"
+                                + " is disabled while any Google assistant feature is on."
+                        : ""),
                 on ? "Turn off" : "Turn on",
                 () ->
                     h.task(
