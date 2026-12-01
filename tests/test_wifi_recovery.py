@@ -96,5 +96,45 @@ swap_driver patched
         self.assertNotIn('loaded', files)
         self.assertIn('Stock recovery also failed', result.stderr)
 
+class SoftRebootReload(unittest.TestCase):
+    """A KernelSU soft reboot keeps the kernel: a verified load in this boot must not be redone."""
+
+    def check(self, loaded, boot, module=True, iface=True, want='patched'):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / 'boot_id').write_text('this-boot\n')
+            if loaded is not None:
+                (root / 'loaded').write_text(loaded)
+            if boot is not None:
+                (root / 'loaded-boot').write_text(boot + '\n')
+            if module:
+                (root / 'module').mkdir()
+            if iface:
+                (root / 'wlan0').mkdir()
+            script = r'''
+. "$1"
+W=$2; MODULE_DIR=$2/module; IFACE_DIR=$2/wlan0; BOOT_ID=$2/boot_id
+same_boot_load "$3"
+'''
+            return subprocess.run(['sh', '-s', '--', str(RUNTIME), directory, want],
+                                  input=script, text=True, capture_output=True).returncode == 0
+
+    def test_same_boot_patched_is_kept(self):
+        self.assertTrue(self.check('patched', 'this-boot'))
+
+    def test_new_kernel_boot_reloads(self):
+        self.assertFalse(self.check('patched', 'earlier-boot'))
+
+    def test_other_driver_reloads(self):
+        self.assertFalse(self.check('stock', 'this-boot'))
+
+    def test_missing_module_or_interface_reloads(self):
+        self.assertFalse(self.check('patched', 'this-boot', module=False))
+        self.assertFalse(self.check('patched', 'this-boot', iface=False))
+
+    def test_no_record_reloads(self):
+        self.assertFalse(self.check(None, None))
+
+
 if __name__ == '__main__':
     unittest.main()

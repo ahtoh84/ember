@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **One exact firmware.** Root operations accept ColorOS 17 on Android 17 only (ColorOS 16 dropped). A new setup-checklist item checks for the tested build `OPD2515_17.0.0.103(CN01)` and kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`. The Wi-Fi driver patch, thermal command and hooks were made for that build, and other builds are untested.
+- **Fork of [Mokomis/ember](https://github.com/Mokomis/ember)** with the changes below.
+- **Google Integrations tab**, merged from ColorCTS: Circle to Search on the gesture bar (hold time and delay; no vibration setting, since this tablet has no vibration motor), "Hey Google", power button for the assistant, and protection of Google's apps from the HeyTap store. Runs in Ember's own Vector module; ColorCTS settings can be imported. Everything starts off, and nothing can be turned on while ColorCTS is still enabled in Vector.
+- **LHDC allowlist in the Audio tab**, replacing the separate `lhdc_allowlist` module: pick paired headphones or enter address prefixes, import the module's list, save and apply without a reboot.
+- **Soft reboot instead of reboot.** Ember never starts a full reboot (it would lose a temporary root). Recovery's Reboot button is now a KernelSU soft reboot, a Soft reboot item is always in the side bar, and settings that need one show a dismissible banner instead of rebooting.
+- Ember's Vector scope now also lists System UI, System Launcher and Google (needed only for Google Integrations).
+- **Device setup steps from the ColorCTS port now run in Ember** instead of by hand over adb, each confirmed and read back:
+  - **Set up Vector:** turns off ColorCTS and MiCTS, turns Ember on, and saves its scope with System UI, System Launcher and Google. Saving again also fixes Vector forgetting the scope after a re-root.
+  - **Enable Google app**, **Make Google the assistant** (Android's assistant role) and **Let the assistant see the screen** ("Use text from screen" / "Use screenshot").
+  - **Power-button switch** also turns on ColorOS's own "hold power for assistant" setting (`speech_assist_power_wakeup`), and turning it off puts the earlier value back.
+  - **LHDC:** mounts in init's mount namespace (`nsenter -t 1 -m`), so Bluetooth sees an apply from the app. It can **restart Bluetooth**, and reads back the codec actually in use.
+  - **Animation speed** (Display page): 1×, 0.5×, 0.25× or off for all three Android animation scales.
+  - MiCTS now counts as a conflict, like ColorCTS.
+- **Removed the vibration setting:** the tablet has no vibration motor.
+- **Soft-reboot notice is a brief one-liner** that hides itself after a few seconds and appears only when a new kind of change is saved. The dot on the side bar's Soft reboot button stays as the reminder.
+- **Wi-Fi: ColorOS 17 driver port carried over** from the build that was on the tablet (`ember-cos17-v2`): stock driver `9e3f0c…`, patch offsets `0x4a8e60`/`0x3e1e98`, patched `a5e66a…`, ColorOS 17 thermal command `67 4 88 …`, and `scripts/find-wifi-offsets.py`. The ColorOS 16 driver is no longer accepted by the patch. Band access records its own stock baseline instead of requiring the old WiFi-7-Toggle backup.
+- **Wi-Fi: soft reboots no longer reload the driver or strand it half-changed.** After a soft reboot the startup helper keeps a patched driver that's already loaded and verified for this kernel boot. While it swaps drivers it holds Ember's Wi-Fi lock, and app operations wait for it instead of stopping it mid-swap. Before, that could leave a `pending` marker that blocked every driver control. A new *Finish the interrupted change* action on the Wi-Fi page clears such a marker when this boot's verified load matches the running driver, and otherwise reloads and checks the stock driver. Install the new startup helper with the Wi-Fi page's Update action.
+
+## 1.1.0 — November 6, 2026
+
+- **ColorOS 17 (Android 17) accepted.** One shared firmware rule (`core/Firmware.java`) now drives the setup checklist, every root operation, the audio guard, the refresh hook and the GPU startup helper. It accepts ColorOS 16 on Android 16 and ColorOS 17 on Android 17, and refuses mismatched pairs.
+- **Not yet tested on a ColorOS 17 device.** See README, *ColorOS 17*.
+- **Wi-Fi driver patch still ColorOS 16 only:** the stock-driver checksum check is unchanged, and the refusal message now says the firmware ships a different driver.
+- **GPU startup helper updated** to accept ColorOS 17. If you enabled GPU startup on 1.0, turn it off and on again to install the new helper.
+- New `FirmwareTest`: the Java rule, the root-shell rule and the GPU boot helper agree on supported, unsupported and mismatched firmware.
+
 ## 1.0.0 — October 20, 2026
 
 First public release. Ember combines the earlier single-purpose OPPO Pad Mini tools (Refresh Manager, Low-latency audio, Wi-Fi 7 Toggle, GPU Clock Floor and the Wi-Fi driver fixes) and Rumblebridge into one app.

@@ -25,6 +25,11 @@ public final class MainActivity extends Activity implements FeatureHost {
   private SetupChecklist setup;
   private boolean busy;
   private int selected;
+  /** Saved changes that only apply after a soft reboot, in the order they were made. */
+  private final Set<String> pendingReboot = new LinkedHashSet<>();
+  private LinearLayout rebootBanner;
+  private TextView rebootBannerText;
+  private final List<View> rebootBadges = new ArrayList<>();
 
   @Override
   protected void attachBaseContext(Context base) {
@@ -36,6 +41,8 @@ public final class MainActivity extends Activity implements FeatureHost {
   public void onCreate(Bundle state) {
     super.onCreate(state);
     selected = state == null ? 0 : Math.min(state.getInt("page", 0), features.size() - 1);
+    if (state != null && state.getStringArrayList("pendingReboot") != null)
+      pendingReboot.addAll(state.getStringArrayList("pendingReboot"));
     frame = new FrameLayout(this);
     frame.setBackgroundColor(ink(color.op_background));
     frame.setOnApplyWindowInsetsListener(
@@ -75,6 +82,7 @@ public final class MainActivity extends Activity implements FeatureHost {
     setup = null;
     frame.removeAllViews();
     navigation.clear();
+    rebootBadges.clear();
     boolean wide = Views.wide(this);
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -91,8 +99,10 @@ public final class MainActivity extends Activity implements FeatureHost {
       shell.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     }
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+    frame.addView(rebootBanner());
     frame.addView(shield(), new FrameLayout.LayoutParams(-1, -1));
     render();
+    updateRebootHints(false);
   }
 
   private int ink(int res) {
@@ -120,6 +130,7 @@ public final class MainActivity extends Activity implements FeatureHost {
     scroll.setVerticalScrollBarEnabled(false);
     scroll.addView(items);
     rail.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    rail.addView(softRebootItem());
     rail.addView(themeToggle());
     return rail;
   }
@@ -140,6 +151,15 @@ public final class MainActivity extends Activity implements FeatureHost {
     brand.setTypeface(Views.medium());
     brand.setTextColor(ink(color.op_text));
     bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+    FrameLayout reboot = new FrameLayout(this);
+    reboot.addView(
+        Views.iconButton(
+            this,
+            dev.mokomis.oppopilot.core.R.drawable.op_ic_soft_reboot,
+            "Soft reboot",
+            this::offerSoftReboot));
+    reboot.addView(badge(), badgeParams());
+    bar.addView(reboot);
     bar.addView(themeToggle());
     return bar;
   }
@@ -164,6 +184,140 @@ public final class MainActivity extends Activity implements FeatureHost {
           if (busy) return;
           ThemePreference.setDark(this, !dark);
           recreate();
+        });
+  }
+
+  // ---- Soft reboot ----
+
+  /** Rail entry: always available, so many settings can be changed before one soft reboot. */
+  private View softRebootItem() {
+    LinearLayout item = new LinearLayout(this);
+    item.setOrientation(LinearLayout.VERTICAL);
+    item.setGravity(Gravity.CENTER);
+    FrameLayout indicator = new FrameLayout(this);
+    ImageView icon = new ImageView(this);
+    icon.setImageResource(dev.mokomis.oppopilot.core.R.drawable.op_ic_soft_reboot);
+    icon.setImageTintList(ColorStateList.valueOf(ink(color.op_text_secondary)));
+    indicator.addView(
+        icon, new FrameLayout.LayoutParams(Views.dp(this, 24), Views.dp(this, 24), Gravity.CENTER));
+    indicator.addView(badge(), badgeParams());
+    item.addView(indicator, new LinearLayout.LayoutParams(Views.dp(this, 56), Views.dp(this, 32)));
+    TextView label = new TextView(this);
+    label.setText("Soft reboot");
+    label.setTextSize(12);
+    label.setGravity(Gravity.CENTER);
+    label.setTextColor(ink(color.op_text_secondary));
+    label.setPadding(Views.dp(this, 4), Views.dp(this, 4), Views.dp(this, 4), 0);
+    item.addView(label, new LinearLayout.LayoutParams(-1, -2));
+    item.setPadding(0, Views.dp(this, 6), 0, Views.dp(this, 6));
+    item.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(ink(color.op_outline)), null, Views.rounded(this, 0xffffffff, 16)));
+    item.setContentDescription("Soft reboot");
+    item.setOnClickListener(v -> offerSoftReboot());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, Views.dp(this, 4), 0, Views.dp(this, 4));
+    item.setLayoutParams(lp);
+    return item;
+  }
+
+  /** Small dot shown on the soft-reboot buttons while changes are waiting for one. */
+  private View badge() {
+    View dot = new View(this);
+    dot.setBackground(Views.rounded(this, ink(color.op_primary), 5));
+    dot.setVisibility(View.GONE);
+    rebootBadges.add(dot);
+    return dot;
+  }
+
+  private FrameLayout.LayoutParams badgeParams() {
+    FrameLayout.LayoutParams p =
+        new FrameLayout.LayoutParams(Views.dp(this, 10), Views.dp(this, 10), Gravity.TOP | Gravity.END);
+    p.setMargins(0, Views.dp(this, 4), Views.dp(this, 8), 0);
+    return p;
+  }
+
+  /**
+   * Brief notice at the top: one line, gone by itself after a few seconds or on a tap. Nothing has to
+   * be dismissed; the dot on the side bar's Soft reboot button is the lasting reminder.
+   */
+  private View rebootBanner() {
+    rebootBanner = new LinearLayout(this);
+    rebootBanner.setGravity(Gravity.CENTER_VERTICAL);
+    rebootBanner.setBackground(Views.rounded(this, ink(color.op_surface_high), 20));
+    rebootBanner.setElevation(Views.dp(this, 4));
+    rebootBanner.setPadding(Views.dp(this, 16), Views.dp(this, 6), Views.dp(this, 6), Views.dp(this, 6));
+    rebootBannerText = new TextView(this);
+    rebootBannerText.setTextSize(Views.CAPTION + 1);
+    rebootBannerText.setTextColor(ink(color.op_text));
+    rebootBannerText.setMaxLines(1);
+    rebootBannerText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    rebootBannerText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    rebootBanner.addView(rebootBannerText, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView now = new TextView(this);
+    now.setText("Soft reboot");
+    now.setTextSize(Views.CAPTION + 1);
+    now.setTypeface(Views.medium());
+    now.setTextColor(ink(color.op_primary));
+    now.setPadding(Views.dp(this, 12), Views.dp(this, 8), Views.dp(this, 12), Views.dp(this, 8));
+    now.setOnClickListener(v -> { slideBanner(false); offerSoftReboot(); });
+    rebootBanner.addView(now);
+    rebootBanner.setOnClickListener(v -> slideBanner(false));
+    FrameLayout.LayoutParams p =
+        new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    p.setMargins(Views.dp(this, 16), Views.dp(this, 10), Views.dp(this, 16), 0);
+    rebootBanner.setLayoutParams(p);
+    rebootBanner.setVisibility(View.GONE);
+    return rebootBanner;
+  }
+
+  private final Runnable hideBanner = () -> slideBanner(false);
+
+  private void slideBanner(boolean show) {
+    if (rebootBanner == null) return;
+    rebootBanner.removeCallbacks(hideBanner);
+    if (show) {
+      rebootBanner.setVisibility(View.VISIBLE);
+      rebootBanner.setAlpha(0f);
+      rebootBanner.setTranslationY(-Views.dp(this, 40));
+      rebootBanner.animate().alpha(1f).translationY(0).setDuration(200).start();
+      rebootBanner.postDelayed(hideBanner, 4000);
+    } else if (rebootBanner.getVisibility() == View.VISIBLE) {
+      rebootBanner
+          .animate()
+          .alpha(0f)
+          .translationY(-Views.dp(this, 40))
+          .setDuration(180)
+          .withEndAction(() -> rebootBanner.setVisibility(View.GONE))
+          .start();
+    }
+  }
+
+  /** Updates the badges; shows the notice only when a new kind of change was just added. */
+  private void updateRebootHints(boolean announce) {
+    for (View dot : rebootBadges) dot.setVisibility(pendingReboot.isEmpty() ? View.GONE : View.VISIBLE);
+    if (rebootBannerText != null)
+      rebootBannerText.setText(
+          "Saved · applies at your next soft reboot (" + String.join(", ", pendingReboot) + ")");
+    if (announce && !pendingReboot.isEmpty()) slideBanner(true);
+  }
+
+  private String pendingText() {
+    return pendingReboot.isEmpty() ? null : "Applies: " + String.join(", ", pendingReboot) + ".";
+  }
+
+  private void offerSoftReboot() {
+    if (busy) return;
+    SoftReboot.offer(this, pendingText());
+  }
+
+  @Override
+  public void softRebootPending(String reason) {
+    runOnUiThread(
+        () -> {
+          if (isDestroyed()) return;
+          boolean added = pendingReboot.add(reason);
+          updateRebootHints(added);
         });
   }
 
@@ -393,6 +547,7 @@ public final class MainActivity extends Activity implements FeatureHost {
   @Override
   protected void onSaveInstanceState(Bundle state) {
     state.putInt("page", selected);
+    state.putStringArrayList("pendingReboot", new ArrayList<>(pendingReboot));
     super.onSaveInstanceState(state);
   }
 

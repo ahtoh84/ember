@@ -15,14 +15,26 @@ exec >> "$W/boot-log" 2>&1
 [ ! -L "$W/runtime.sh" ] || exit 1
 . "$W/runtime.sh"
 echo $$ > "$W/pid"
-trap 'result=$?; rm -f "$W/pid"; [ "$result" = 0 ] || log "Wi-Fi service stopped (exit $result); inspect boot-log"' EXIT
+held=0
+trap 'result=$?; rm -f "$W/pid"; [ "$held" = 0 ] || rm -rf "$WLOCK"; [ "$result" = 0 ] || log "Wi-Fi service stopped (exit $result); inspect boot-log"' EXIT
 if [ "${1:-boot}" != watch ]; then
  until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done
  sleep 8
  # An incomplete prior load disables automatic retry, rather than risking a boot loop.
  [ ! -f "$W/pending" ] || { log 'Incomplete previous swap: skipped'; exit 1; }
  verify_driver || exit 1
- if [ -f "$W/driver-enabled" ]; then swap_driver patched; fi
+ if [ -f "$W/driver-enabled" ]; then
+  if same_boot_load patched; then
+   # Soft reboot: the patched module is still loaded and verified for this kernel boot.
+   log 'Patched driver already loaded in this kernel boot (soft reboot); not reloaded'
+  else
+   mkdir "$WLOCK" 2>/dev/null || { log 'Ember operation in progress; driver swap skipped'; exit 1; }
+   held=1
+   echo $$ > "$WLOCK/boot-owner"
+   swap_driver patched
+   rm -rf "$WLOCK"; held=0
+  fi
+ fi
 fi
 last=down
 while [ ! -f "$W/disabled" ]; do

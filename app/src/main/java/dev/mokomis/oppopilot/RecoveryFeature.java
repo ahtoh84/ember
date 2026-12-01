@@ -118,26 +118,24 @@ final class RecoveryFeature implements Feature {
             + " previous startup scripts are kept.");
 
     LinearLayout reboot = Views.card(l);
-    Views.title(reboot, "Reboot");
+    Views.title(reboot, "Soft reboot");
     Views.body(
         reboot,
-        "Some changes only take effect after a reboot: Wi-Fi 7 access, MMAP audio, the display"
-            + " hook and startup helpers.");
+        "Ember never starts a full reboot: with a temporary root, a full reboot loses root until"
+            + " you obtain it again. A KernelSU soft reboot restarts Android's apps and services"
+            + " while the kernel and root stay, which loads Vector hooks (the display and Google"
+            + " integrations). It's also in the side bar, so you can change several settings first"
+            + " and soft reboot once.\n\n"
+            + "Changes that depend on a kernel module or a native service starting (the Wi-Fi"
+            + " driver and 6 GHz capability, MMAP audio) aren't confirmed to apply on a soft"
+            + " reboot.");
     Views.callout(
         reboot,
         Views.Tone.WARNING,
         null,
-        "Don't reboot right after a failed driver or Wi-Fi configuration change. Check backups"
+        "Don't soft reboot right after a failed driver or Wi-Fi configuration change. Check backups"
             + " first.");
-    Views.dangerButton(
-        Views.actions(reboot),
-        "Reboot tablet…",
-        () ->
-            h.confirm(
-                "Reboot the tablet now?",
-                "Everything closes and staged Wi-Fi, audio and display changes take effect.",
-                "Reboot",
-                () -> h.task("Rebooting", () -> h.root().run(Shell.guard() + "reboot\n"), r -> {})));
+    SoftReboot.button(Views.actions(reboot), h, null);
     return Views.scroll(l);
   }
 }

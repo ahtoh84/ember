@@ -71,6 +71,49 @@ public final class DisplayRepository {
             + "dumpsys display | grep -E 'mActiveModeId=|mActiveRenderFrameRate=' | head -8\n");
   }
 
+  /** Android's three animation scales (Developer options), in the order they are shown. */
+  public static final String[] ANIMATION_KEYS = {
+    "window_animation_scale", "transition_animation_scale", "animator_duration_scale"
+  };
+
+  /** Scales Ember offers: normal, half, quarter and off. */
+  public static final String[] ANIMATION_SCALES = {"1.0", "0.5", "0.25", "0"};
+
+  /** Current value of each scale ("1.0" when unset), keyed like {@link #ANIMATION_KEYS}. */
+  public Map<String, String> animationScales() throws Exception {
+    StringBuilder script = new StringBuilder(Shell.guard());
+    for (String k : ANIMATION_KEYS)
+      script.append("echo \"").append(k).append("=$(settings get global ").append(k).append(")\"\n");
+    return parseScales(root.run(script.toString()));
+  }
+
+  static Map<String, String> parseScales(String out) {
+    Map<String, String> result = new LinkedHashMap<>();
+    for (String k : ANIMATION_KEYS) result.put(k, "1.0");
+    for (String line : out.split("\n")) {
+      int eq = line.indexOf('=');
+      if (eq < 0) continue;
+      String k = line.substring(0, eq).trim(), v = line.substring(eq + 1).trim();
+      if (result.containsKey(k) && v.matches("\\d+(\\.\\d+)?")) result.put(k, v);
+    }
+    return result;
+  }
+
+  /** Sets all three scales to one of {@link #ANIMATION_SCALES}, each read back. */
+  public String setAnimationScale(String scale) throws Exception {
+    if (!Arrays.asList(ANIMATION_SCALES).contains(scale))
+      throw new IllegalArgumentException("Unsupported animation scale");
+    StringBuilder script = new StringBuilder(Shell.guard());
+    for (String k : ANIMATION_KEYS)
+      script
+          .append("settings put global ").append(k).append(' ').append(scale).append('\n')
+          .append("v=$(settings get global ").append(k).append(")\n")
+          .append("awk -v a=\"$v\" -v b=").append(scale)
+          .append(" 'BEGIN { exit !(a + 0 == b + 0) }' || fail 'Could not set ").append(k).append("'\n");
+    root.run(script.append("echo ok\n").toString());
+    return "Animations set to " + scale + "×.";
+  }
+
   private static final String PACKAGE = "dev.mokomis.oppopilot";
   private static final String LEGACY_HOOK = "dev.opd2515.refreshmanager";
 
@@ -129,8 +172,8 @@ public final class DisplayRepository {
       return legacyOn
           ? CheckResult.missing(
               "Ember's hook is loaded, but OPD2515 Refresh Manager is also turned on in Vector."
-                  + " Turn it off and reboot.")
-          : CheckResult.met("Ember's hook loaded since the last reboot.");
+                  + " Turn it off and soft reboot.")
+          : CheckResult.met("Ember's hook loaded since the last soft reboot.");
     if (anyContains(hookLines, "Unable to install refresh policy hook"))
       return CheckResult.missing(
           "Ember's hook loaded but couldn't attach. This firmware may not be supported.");
@@ -138,14 +181,14 @@ public final class DisplayRepository {
     if (modules == null)
       return CheckResult.unknown(
           "Couldn't ask Vector, and there's no sign of Ember's hook in the recent system log. Turn"
-              + " it on in Vector and reboot.");
+              + " it on in Vector and soft reboot.");
     String ember = modules.get(PACKAGE);
     if (ember == null)
-      return CheckResult.missing("Vector doesn't list Ember as a module. Reboot, then check.");
+      return CheckResult.missing("Vector doesn't list Ember as a module. Soft reboot, then check.");
     if (!ember.equals("enabled")) return CheckResult.missing("Ember is turned off in Vector.");
     if (legacyOn)
       return CheckResult.missing(
-          "OPD2515 Refresh Manager is also turned on in Vector. Turn it off and reboot.");
+          "OPD2515 Refresh Manager is also turned on in Vector. Turn it off and soft reboot.");
     Map<String, String> scope = listing(sections.get("scope"), "APP_PACKAGE", "USER_ID");
     if (scope == null) return CheckResult.unknown("Couldn't read Ember's scope from Vector.");
     if (!scope.containsKey("system"))
@@ -154,8 +197,8 @@ public final class DisplayRepository {
     if (anyContains(hookLines, "Loaded module " + PACKAGE + " successfully"))
       return CheckResult.met("Vector loaded Ember into the system framework at this boot.");
     return CheckResult.unknown(
-        "Ember is on in Vector for System Framework but hasn't loaded since the last reboot."
-            + " Reboot to load it.");
+        "Ember is on in Vector for System Framework but hasn't loaded since the last soft reboot."
+            + " Soft reboot to load it.");
   }
 
   private static boolean anyContains(List<String> lines, String text) {

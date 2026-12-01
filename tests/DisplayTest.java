@@ -6,6 +6,21 @@ import java.util.*;
 
 public final class DisplayTest {
   public static void main(String[] args) throws Exception {
+    // Animation scale: only the offered values reach the shell; the script parses; odd reads ignored.
+    DisplayRepository neverRoot =
+        new DisplayRepository(new RootExecutor(() -> { throw new AssertionError("root must not run"); }));
+    for (String bad : new String[] {"0.3", "1", "0.25; reboot", ""})
+      try {
+        neverRoot.setAnimationScale(bad);
+        throw new AssertionError("accepted scale " + bad);
+      } catch (IllegalArgumentException expected) {
+      }
+    DisplayRepository syntax =
+        new DisplayRepository(new RootExecutor(() -> new ProcessBuilder("sh", "-n").redirectErrorStream(true).start()));
+    for (String scale : DisplayRepository.ANIMATION_SCALES) syntax.setAnimationScale(scale);
+    Map<String, String> scales = syntax.animationScales();
+    if (!scales.values().stream().allMatch("1.0"::equals))
+      throw new AssertionError("unset scales read as 1.0: " + scales);
     String a = "com.example.Aa", b = "com.example.BB";
     if (!RefreshRuleKey.propertyFor(a).equals(RefreshRuleKey.propertyFor(b)))
       throw new AssertionError("fixture");

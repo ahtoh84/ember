@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.mokomis.oppopilot.google;
+
+import android.content.Context;
+import android.view.View;
+import android.widget.*;
+import dev.mokomis.oppopilot.core.*;
+import java.util.*;
+
+/**
+ * Google integrations for China ColorOS, merged from ColorCTS: Circle to Search on the gesture
+ * bar, "Hey Google", the power button for the assistant, and protecting Google's apps from the
+ * HeyTap store. Hooks run in Ember's Vector module; settings are root-written properties.
+ */
+public final class GoogleFeature implements Feature {
+  static final String CAVEAT_RESTART =
+      " Turning a switch on takes effect after a soft reboot; turning it off applies straight"
+          + " away.";
+
+  public static final Fix CTS =
+      new Fix(
+          "google.cts",
+          "Circle to Search on the gesture bar",
+          "China ColorOS sends a long-press on the gesture bar to Breeno, so Circle to Search"
+              + " never opens.",
+          "Android's Circle to Search runs through a system service that China firmware never"
+              + " starts, and ColorOS's own launcher and SystemUI send the gesture-bar long-press"
+              + " to Breeno screen recognition instead. The Google app also only offers Circle to"
+              + " Search on devices it recognises.",
+          "Ember's hook starts the contextual search service and points it at the Google app, lets"
+              + " only SystemUI and the launcher use it, and sends the long-press there. Inside the"
+              + " Google app only, the device reports itself as a Pixel. You can set how long to"
+              + " hold and a short delay before the search opens.",
+          "Needs the Google app installed and enabled, and works best with Google as the default"
+              + " digital assistant. Breeno's long-press screen recognition is replaced while this"
+              + " is on. ColorOS updates can rename the classes the hooks look for."
+              + CAVEAT_RESTART);
+
+  public static final Fix HOTWORD =
+      new Fix(
+          "google.hotword",
+          "\"Hey Google\"",
+          "The Google app can't use the wake-word hardware on China ColorOS, and loses its voice"
+              + " service at every restart.",
+          "\"Hey Google\" needs permissions Android only gives to system apps, and on China"
+              + " firmware the Google app is an ordinary app. Android also drops it as the voice"
+              + " service at every startup for the same reason.",
+          "Reports those permissions as granted to the Google app only, keeps Google as the voice"
+              + " service when it's the selected assistant, and restores it after startup. Turning"
+              + " it on or off also stops the Google app so it starts fresh.",
+          "Google must be the default digital assistant. Not checked here with the screen off or"
+              + " under battery saver."
+              + CAVEAT_RESTART);
+
+  public static final Fix POWER_KEY =
+      new Fix(
+          "google.powerkey",
+          "Power button opens the assistant",
+          "Holding the power button opens Breeno even when Google is your assistant.",
+          "ColorOS only opens the system assistant from the power button when the Breeno feature"
+              + " is off and the Google app is a system app. China builds fail both checks, and"
+              + " SystemUI drops the power-button assist request.",
+          "For that one call, ColorOS's checks are told Breeno is off and Google is present, and"
+              + " power-button assist requests open the voice session directly.",
+          "Google must be the default digital assistant." + CAVEAT_RESTART);
+
+  public static final Fix GUARD =
+      new Fix(
+          "google.guard",
+          "Protect Google apps",
+          "The HeyTap app store can disable or hide Play Store, Play Services and the Google app.",
+          "OPPO's app store has been seen disabling Google's core apps on China firmware, which"
+              + " breaks sign-in, updates and everything above.",
+          "Requests from the HeyTap store to disable or hide Play Store, Play Services, Google"
+              + " Services Framework or the Google app are refused. You and every other app can"
+              + " still disable them.",
+          "Only covers the two OPPO store package names." + CAVEAT_RESTART);
+
+  public String id() {
+    return "google";
+  }
+
+  public String title() {
+    return "Google Integrations";
+  }
+
+  public String description() {
+    return "Circle to Search, \"Hey Google\" and the assistant on China ColorOS.";
+  }
+
+  public int icon() {
+    return R.drawable.op_ic_feature_google;
+  }
+
+  public List<Fix> fixes() {
+    return Arrays.asList(CTS, HOTWORD, POWER_KEY, GUARD);
+  }
+
+  public List<Requirement> requirements() {
+    return Arrays.asList(
+        new Requirement(
+            "google.app",
+            false,
+            "Google app enabled",
+            "Circle to Search and \"Hey Google\" are part of the Google app, which China ColorOS"
+                + " ships disabled or leaves out.",
+            "Install the Google app from a trusted store if it's missing.\n"
+                + "If it's disabled, tap Enable Google app.",
+            null,
+            null,
+            null,
+            "Enable Google app",
+            (c, root) -> new GoogleRepository(root).enableGoogleApp(),
+            (c, root) -> {
+              GoogleRepository.Status s = new GoogleRepository(root).read();
+              switch (s.googleApp) {
+                case "enabled":
+                  return CheckResult.met("The Google app is installed and enabled.");
+                case "disabled":
+                  return CheckResult.missing("The Google app is installed but disabled.");
+                default:
+                  return CheckResult.missing("The Google app isn't installed.");
+              }
+            }),
+        new Requirement(
+            "google.assistant",
+            false,
+            "Google as default assistant",
+            "The power button, \"Hey Google\" and Circle to Search's fallback go to the default"
+                + " digital assistant.",
+            "Tap Make Google the assistant.\n"
+                + "If Android refuses, open Settings → Apps → Default apps → Digital assistant app and"
+                + " choose Google.",
+            null,
+            null,
+            null,
+            "Make Google the assistant",
+            (c, root) -> new GoogleRepository(root).makeGoogleAssistant(),
+            (c, root) ->
+                new GoogleRepository(root).read().googleAssistantDefault()
+                    ? CheckResult.met("Google is the default digital assistant.")
+                    : CheckResult.missing("Google isn't the default digital assistant.")),
+        new Requirement(
+            "google.hook",
+            false,
+            "Ember's Google hooks in Vector",
+            "The Google integrations run as part of Ember's Vector module, in the system framework,"
+                + " SystemUI, the launcher and the Google app.",
+            "Tap Set up Vector: it turns off ColorCTS and MiCTS, turns Ember on and adds System"
+                + " UI, System Launcher and Google to Ember's scope.\n"
+                + SoftReboot.MANUAL,
+            null,
+            null,
+            null,
+            "Set up Vector",
+            (c, root) -> new GoogleRepository(root).setUpVector(),
+            (c, root) -> new GoogleRepository(root).hookStatus()));
+  }
+
+  public List<DashboardControl> dashboard(Context c, FeatureHost h) throws Exception {
+    GoogleRepository repo = new GoogleRepository(h.root());
+    GoogleRepository.Status s = repo.read();
+    List<DashboardControl> out = new ArrayList<>();
+    Object[][] rows = {
+      {CTS, GoogleSettings.CTS, "Circle to Search", "Long-press the gesture bar"},
+      {HOTWORD, GoogleSettings.HOTWORD, "\"Hey Google\"", "Wake word and voice service"},
+      {POWER_KEY, GoogleSettings.POWER_KEY, "Power button assistant", "Hold power for Google"},
+      {GUARD, GoogleSettings.GUARD, "Protect Google apps", "HeyTap store can't disable them"},
+    };
+    for (Object[] r : rows) {
+      String key = (String) r[1];
+      out.add(
+          new DashboardControl(
+                  (String) r[2],
+                  (String) r[3],
+                  "Saved setting; takes effect on a soft reboot",
+                  s.on(key),
+                  "google",
+                  "Saved. It loads at your next soft reboot.",
+                  "Turned off.",
+                  on -> {
+                    String r2 = repo.set(key, on ? 1 : 0);
+                    if (on) h.softRebootPending((String) r[2]);
+                    return r2;
+                  })
+              .fixes((Fix) r[0]));
+    }
+    return out;
+  }
+
+  public View createPage(Context c, FeatureHost h) {
+    LinearLayout page = Views.page(c);
+    GoogleRepository repo = new GoogleRepository(h.root());
+    LinearLayout body = new LinearLayout(c);
+    body.setOrientation(LinearLayout.VERTICAL);
+    Runnable[] refresh = new Runnable[1];
+    refresh[0] =
+        () -> h.task("Reading Google integrations", repo::read, s -> render(body, s, repo, h, refresh[0]));
+    Views.header(page, title(), description(), refresh[0]);
+    page.addView(body);
+    refresh[0].run();
+    return Views.scroll(page);
+  }
+
+  private void render(
+      LinearLayout body, GoogleRepository.Status s, GoogleRepository repo, FeatureHost h, Runnable refresh) {
+    body.removeAllViews();
+    migration(body, s, repo, h, refresh);
+
+    LinearLayout cts = Views.fixCard(body, CTS);
+    toggle(cts, s, repo, h, refresh, GoogleSettings.CTS, "Circle to Search on the gesture bar",
+        "The Google app is stopped so it starts fresh.");
+    if (s.on(GoogleSettings.CTS)) {
+      Views.divider(cts);
+      Views.heading(cts, "Hold time");
+      choices(cts, s, repo, h, refresh, GoogleSettings.HOLD, new int[] {0, 300, 400, 500, 600}, "ColorOS (800 ms)");
+      Views.heading(cts, "Delay before the search opens");
+      Views.caption(cts, "Raise it if the screenshot catches the gesture animation.");
+      choices(cts, s, repo, h, refresh, GoogleSettings.DELAY, new int[] {0, 150, 250, 400}, null);
+    }
+
+    toggle(Views.fixCard(body, HOTWORD), s, repo, h, refresh, GoogleSettings.HOTWORD, "\"Hey Google\"",
+        "The voice service is updated and the Google app is stopped so it starts fresh.");
+    toggle(Views.fixCard(body, POWER_KEY), s, repo, h, refresh, GoogleSettings.POWER_KEY,
+        "Power button opens the assistant", null);
+    toggle(Views.fixCard(body, GUARD), s, repo, h, refresh, GoogleSettings.GUARD, "Protect Google apps", null);
+
+    setupCard(body, s, repo, h, refresh);
+
+    LinearLayout undo = Views.card(body);
+    Views.title(undo, "Turn everything off");
+    Views.body(
+        undo,
+        "Clears every Google setting so all the hooks pass straight through to ColorOS. Google's"
+            + " voice service is cleared if it was set, and the Google app is stopped.");
+    Views.dangerButton(
+        Views.actions(undo),
+        "Turn everything off…",
+        () ->
+            h.confirm(
+                "Turn off all Google integrations?",
+                "Gesture bar, \"Hey Google\", power button and app protection go back to ColorOS's"
+                    + " behaviour straight away. Nothing restarts.",
+                "Turn off",
+                () -> h.task("Turning off Google integrations", repo::resetAll, r -> refresh.run())));
+
+    LinearLayout details = Views.card(body);
+    LinearLayout more = Views.disclosure(details, "Technical details", "google.details", false);
+    StringBuilder raw = new StringBuilder();
+    for (Map.Entry<String, Integer> e : s.values.entrySet())
+      raw.append(e.getKey()).append(" = ").append(e.getValue())
+          .append(s.raw.containsKey(e.getKey()) ? "" : " (default)").append('\n');
+    raw.append("Google app: ").append(s.googleApp)
+        .append("\nAssistant: ").append(s.assistant.isEmpty() ? "none" : s.assistant)
+        .append("\nVoice service: ").append(s.voiceService.isEmpty() ? "none" : s.voiceService)
+        .append("\nHooks ready in: ").append(s.ready.isEmpty() ? "none" : String.join(", ", s.ready));
+    Views.output(more, raw.toString());
+  }
+
+  /**
+   * Everything the integrations need on the tablet, each with a read-back status and a confirmed
+   * action that does it in Ember: Vector, the Google app, the default assistant and screen context.
+   */
+  private static void setupCard(
+      LinearLayout body, GoogleRepository.Status s, GoogleRepository repo, FeatureHost h, Runnable refresh) {
+    LinearLayout card = Views.card(body);
+    Views.title(card, "On this tablet");
+
+    CheckResult hooks = GoogleRepository.hookStatus(s);
+    Views.statusRow(
+        card,
+        "Ember's Google hooks",
+        hooks.state == CheckResult.State.MET ? Boolean.TRUE : hooks.state == CheckResult.State.MISSING ? Boolean.FALSE : null,
+        hooks.state == CheckResult.State.MET ? "Loaded" : hooks.state == CheckResult.State.MISSING ? "Not ready" : "Unknown");
+    Views.caption(card, hooks.detail);
+    if (s.vectorNeedsSetup() || hooks.state != CheckResult.State.MET)
+      action(
+          card, h, refresh,
+          "Set up Vector…",
+          "Set up Vector for Ember?",
+          (s.conflict() ? "Turns off ColorCTS/MiCTS in Vector (they hook the same code). " : "")
+              + "Turns Ember on and saves its scope as System Framework, System UI, System Launcher"
+              + " and Google, keeping anything else already ticked. Saving the scope again also"
+              + " fixes Vector forgetting it after a re-root. Loads at the next soft reboot.",
+          "Set up",
+          repo::setUpVector,
+          "Vector setup");
+
+    Views.divider(card);
+    boolean appOn = s.googleApp.equals("enabled");
+    Views.statusRow(card, "Google app", appOn, appOn ? "Enabled" : s.googleApp.equals("disabled") ? "Disabled" : "Not installed");
+    if (s.googleApp.equals("disabled"))
+      action(card, h, refresh, "Enable Google app…", "Enable the Google app?",
+          "China ColorOS ships it disabled. It's enabled with Android's package manager.", "Enable",
+          repo::enableGoogleApp, null);
+
+    boolean assistant = s.googleAssistantDefault();
+    Views.statusRow(card, "Default digital assistant", assistant, assistant ? "Google" : s.assistant.isEmpty() ? "None" : "Not Google");
+    if (!assistant && appOn)
+      action(card, h, refresh, "Make Google the assistant…", "Make Google the default assistant?",
+          "Uses Android's own assistant role, then checks that the role and the assistant setting"
+              + " both show Google. If Android refuses, choose it in Settings → Apps → Default apps.",
+          "Make default", repo::makeGoogleAssistant, null);
+
+    boolean screen = s.screenContext();
+    Views.statusRow(card, "Assistant can see the screen", screen, screen ? "ON" : "OFF");
+    Views.caption(card, "Android's \"Use text from screen\" and \"Use screenshot\", so the assistant"
+        + " and Circle to Search can use what's on screen.");
+    if (!screen)
+      action(card, h, refresh, "Turn on…", "Let the assistant see the screen?",
+          "Turns on \"Use text from screen\" and \"Use screenshot\" for the default assistant.",
+          "Turn on", repo::allowScreenContext, null);
+
+    Views.callout(
+        card,
+        Views.Tone.WARNING,
+        "Soft reboot only",
+        "When you've finished changing settings, do one soft reboot from the side bar. On a"
+            + " temporary root a full reboot loses root.");
+  }
+
+  private static void action(
+      LinearLayout card, FeatureHost h, Runnable refresh, String button, String title,
+      String message, String verb, java.util.concurrent.Callable<String> work, String pending) {
+    Views.button(
+        Views.actions(card),
+        button,
+        () ->
+            h.confirm(title, message, verb, () ->
+                h.task(title.replace("?", ""), work, r -> {
+                  h.message(r);
+                  if (pending != null) h.softRebootPending(pending);
+                  refresh.run();
+                })));
+  }
+
+  /** ColorCTS migration: warn while it's enabled, and offer to copy its settings. */
+  private static void migration(
+      LinearLayout body, GoogleRepository.Status s, GoogleRepository repo, FeatureHost h, Runnable refresh) {
+    boolean enabled = "enabled".equals(s.colorCtsModule);
+    if (!s.colorCtsInstalled && !enabled) return;
+    LinearLayout card = Views.card(body);
+    Views.title(card, "Moving from ColorCTS");
+    if (enabled)
+      Views.callout(
+          card,
+          Views.Tone.WARNING,
+          "ColorCTS is still enabled in Vector",
+          "Ember won't turn anything on while it is, because both would hook the same code. Use"
+              + " Set up Vector below, then soft reboot. Its settings stay readable for the import."
+              + " Ember doesn't uninstall other apps.");
+    else
+      Views.body(card, "ColorCTS is off in Vector. You can uninstall it once Ember's hooks work.");
+    if (s.colorCtsPrefs || s.colorCtsInstalled)
+      Views.button(
+          Views.actions(card),
+          "Import ColorCTS settings…",
+          () ->
+              h.task(
+                  "Reading ColorCTS settings",
+                  repo::colorCtsSettings,
+                  values ->
+                      h.confirm(
+                          "Use ColorCTS's settings?",
+                          describe(values)
+                              + (s.untouched() ? "" : "\n\nThis replaces the Google settings already saved in Ember."),
+                          "Import",
+                          () -> h.task("Importing ColorCTS settings", () -> repo.setAll(values), r -> {
+                            h.softRebootPending("ColorCTS settings");
+                            refresh.run();
+                          }))));
+  }
+
+  private static String describe(Map<String, Integer> v) {
+    return "Circle to Search: " + onOff(v.get(GoogleSettings.CTS))
+        + "\nHold time: " + (v.get(GoogleSettings.HOLD) == 0 ? "ColorOS default" : v.get(GoogleSettings.HOLD) + " ms")
+        + "\nDelay: " + v.get(GoogleSettings.DELAY) + " ms"
+        + "\n\"Hey Google\": " + onOff(v.get(GoogleSettings.HOTWORD))
+        + "\nPower button assistant: " + onOff(v.get(GoogleSettings.POWER_KEY))
+        + "\nProtect Google apps: " + onOff(v.get(GoogleSettings.GUARD));
+  }
+
+  private static String onOff(Integer v) {
+    return v != null && v == 1 ? "on" : "off";
+  }
+
+  private static void toggle(
+      LinearLayout card,
+      GoogleRepository.Status s,
+      GoogleRepository repo,
+      FeatureHost h,
+      Runnable refresh,
+      String key,
+      String label,
+      String sideEffect) {
+    boolean on = s.on(key);
+    Views.statusRow(card, label, on, on ? "ON" : "OFF");
+    Views.caption(card, "Saved setting. Turning on loads at the next soft reboot; you can change"
+        + " several settings first.");
+    Runnable apply =
+        () ->
+            h.confirm(
+                on ? "Turn off " + label + "?" : "Turn on " + label + "?",
+                (on ? "ColorOS's own behaviour returns straight away." : "Takes effect after a soft reboot.")
+                    + (sideEffect == null ? "" : " " + sideEffect),
+                on ? "Turn off" : "Turn on",
+                () ->
+                    h.task(
+                        on ? "Turning off " + label : "Turning on " + label,
+                        () -> repo.set(key, on ? 0 : 1),
+                        r -> {
+                          if (!on) h.softRebootPending(label);
+                          refresh.run();
+                        }));
+    if (on) Views.button(Views.actions(card), "Turn off…", apply);
+    else Views.primaryButton(Views.actions(card), "Turn on…", apply);
+  }
+
+  private static void choices(
+      LinearLayout card,
+      GoogleRepository.Status s,
+      GoogleRepository repo,
+      FeatureHost h,
+      Runnable refresh,
+      String key,
+      int[] options,
+      String zeroLabel) {
+    int current = s.values.get(key);
+    LinearLayout row = Views.actions(card);
+    for (int v : options) {
+      String label = v == 0 && zeroLabel != null ? zeroLabel : v + " ms";
+      Runnable pick = () -> h.task("Saving", () -> repo.set(key, v), r -> refresh.run());
+      if (v == current) Views.primaryButton(row, "✓ " + label, pick);
+      else Views.button(row, label, pick);
+    }
+    boolean listed = false;
+    for (int v : options) listed |= v == current;
+    if (!listed) Views.caption(card, "Currently " + current + " ms (imported).");
+  }
+}

@@ -22,8 +22,8 @@ public final class DisplayFeature implements Feature {
               + " pick for each app and requests that display mode while the app is in the"
               + " foreground. Choices are stored in the same system properties the older Refresh"
               + " Manager used, so existing choices carry over.",
-          "Needs Zygisk Next and Vector, with Ember enabled for System Framework only, and a"
-              + " reboot. Never enable the old Refresh Manager hook at the same time. This sets the"
+          "Needs Zygisk Next and Vector, with Ember enabled for System Framework, and a KernelSU"
+              + " soft reboot. Never enable the old Refresh Manager hook at the same time. This sets the"
               + " screen's refresh rate, not the frame rate the app renders.");
 
   public String id() {
@@ -56,7 +56,7 @@ public final class DisplayFeature implements Feature {
                 + " doesn't include this itself.",
             "Tap Download Zygisk Next and save the zip.\n"
                 + "Tap Open KernelSU, go to Modules → Install from storage and pick the zip.\n"
-                + "Reboot when KernelSU asks, then open Ember again.",
+                + "Soft reboot when KernelSU asks, then open Ember again.",
             "Download Zygisk Next",
             "https://github.com/Dr-TSNG/ZygiskNext/releases",
             "me.weishu.kernelsu",
@@ -69,8 +69,8 @@ public final class DisplayFeature implements Feature {
                 + " framework. Formerly called LSPosed.",
             "Tap Download Vector and save the release zip.\n"
                 + "Tap Open KernelSU, go to Modules → Install from storage and pick the zip.\n"
-                + "Reboot, then open Ember again. Vector has no app icon: its settings open from"
-                + " the Vector notification it shows after the reboot.",
+                + "Soft reboot, then open Ember again. Vector has no app icon: its settings open from"
+                + " the Vector notification it shows after the soft reboot.",
             "Download Vector",
             "https://github.com/JingMatrix/Vector/releases",
             "me.weishu.kernelsu",
@@ -81,10 +81,12 @@ public final class DisplayFeature implements Feature {
             "Ember turned on in Vector",
             "Vector only loads modules you turn on, and only into the processes you choose.",
             "Tap Show Vector's notification, then tap the Vector notification to open its"
-                + " settings. If there isn't one, reboot once after installing Vector.\n"
-                + "Go to Modules → Ember, turn it on and tick only System Framework.\n"
+                + " settings. If there isn't one, soft reboot once after installing Vector.\n"
+                + "Go to Modules → Ember, turn it on and tick System Framework (and System UI, System"
+                + " Launcher and Google if you use Google Integrations).\n"
                 + "If OPD2515 Refresh Manager is listed there, turn it off.\n"
-                + "Reboot, then open Ember again.",
+                + "Do a soft reboot (Ember's side bar, or KernelSU → Reboot → Soft reboot), then open"
+                + " Ember again.",
             null,
             null,
             null,
@@ -99,6 +101,39 @@ public final class DisplayFeature implements Feature {
         DashboardControl.link(
                 "Per-app refresh rate", "Adaptive, 60, 120 or 144 Hz, chosen per app.", "apps")
             .fixes(REFRESH));
+  }
+
+  private static void renderAnimation(
+      LinearLayout box, Map<String, String> scales, DisplayRepository repo, FeatureHost h, Runnable reload) {
+    box.removeAllViews();
+    Set<String> distinct = new HashSet<>();
+    for (String v : scales.values()) distinct.add(String.valueOf(Float.parseFloat(v)));
+    String current = distinct.size() == 1 ? scales.values().iterator().next() : null;
+    Views.statusRow(
+        box,
+        "Current scale",
+        null,
+        current == null ? "Mixed: " + String.join(" / ", scales.values()) : current + "×");
+    LinearLayout row = Views.actions(box);
+    for (String scale : DisplayRepository.ANIMATION_SCALES) {
+      boolean on = current != null && Float.parseFloat(current) == Float.parseFloat(scale);
+      String label = scale.equals("0") ? "Off" : scale + "×";
+      Runnable pick =
+          () ->
+              h.task(
+                  "Setting animation speed",
+                  () -> repo.setAnimationScale(scale),
+                  r -> {
+                    h.message(r);
+                    reload.run();
+                  });
+      if (on) Views.primaryButton(row, "✓ " + label, pick);
+      else Views.button(row, label, pick);
+    }
+    Views.caption(
+        box,
+        "At 0.25× or lower the Circle to Search hold animation finishes early; set Hold time on"
+            + " Google Integrations to match.");
   }
 
   public View createPage(Context c, FeatureHost h) {
@@ -116,14 +151,33 @@ public final class DisplayFeature implements Feature {
     Views.body(
         setup,
         "1.  In Vector, turn off OPD2515 Refresh Manager if it's installed.\n"
-            + "2.  Turn on Ember, with only System Framework selected as its scope.\n"
-            + "3.  Reboot when convenient, then open an app you've set and check its rate.");
+            + "2.  Turn on Ember with System Framework in its scope (Google Integrations adds more).\n"
+            + "3.  Soft reboot when convenient, then open an app you've set and check its rate.");
     Views.callout(
         setup,
         Views.Tone.WARNING,
         null,
         "Never run both refresh hooks together. Ember doesn't change Vector's settings or"
-            + " reboot for you.");
+            + " reboot for you; soft reboot from the side bar when you're ready.");
+
+    LinearLayout anim = Views.card(l);
+    Views.title(anim, "Animation speed");
+    Views.body(
+        anim,
+        "Android's window, transition and animator scales (also in Developer options). Lower is"
+            + " snappier. Applies straight away, no soft reboot. ColorOS can reset them when some"
+            + " display or performance settings change; check here if animations slow down again.");
+    LinearLayout animState = new LinearLayout(c);
+    animState.setOrientation(LinearLayout.VERTICAL);
+    anim.addView(animState);
+    Runnable[] readAnim = new Runnable[1];
+    readAnim[0] =
+        () ->
+            h.task(
+                "Reading animation speed",
+                repo::animationScales,
+                scales -> renderAnimation(animState, scales, repo, h, readAnim[0]));
+    readAnim[0].run();
 
     LinearLayout state = Views.card(l);
     Views.title(state, "What's running now");

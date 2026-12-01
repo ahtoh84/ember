@@ -23,6 +23,7 @@ public final class FeatureRegistry {
             new ControllerFeature(),
             new DisplayFeature(),
             new AudioFeature(),
+            new dev.mokomis.oppopilot.google.GoogleFeature(),
             new dev.mokomis.oppopilot.tools.DeveloperFeature(),
             new RecoveryFeature()));
   }

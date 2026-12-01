@@ -26,15 +26,21 @@ public final class CapabilityRepository {
             + "echo 'Changing the configured value requires a reboot; it does not prove a current 6"
             + " GHz connection.'\n"
             + "if [ -f \"$F.wifi7toggle.stock\" ] || [ -f \"$F.bak\" ]; then echo 'Legacy stock"
-            + " backup is present (validated again before write)'; else echo 'Stock backup missing;"
-            + " writes will be refused'; fi\n");
+            + " backup is present (validated again before write)';\n"
+            + "elif [ -f /data/adb/oppopilot/wifi-capability-stock.ini ]; then echo 'Ember stock"
+            + " baseline recorded (validated again before write)';\n"
+            + "elif grep -qE '^[[:space:]]*BandCapability=3[[:space:]]*$' \"$F\"; then echo 'No"
+            + " backup yet; current configuration is stock, so a baseline is recorded on first"
+            + " enable';\n"
+            + "else echo 'No stock backup and current configuration is not stock; enable is refused"
+            + " until stock is restored'; fi\n");
   }
 
   public String set(boolean enabled) throws Exception {
     int value = enabled ? 7 : 3;
     return root.run(
         prefix()
-            + Shell.lock("wifi")
+            + Shell.lockAfterBoot("wifi", 60)
             + "[ -x /data/adb/ksu/bin/ksud ] || fail 'This build requires KernelSU for persist"
             + " metadata access'\n"
             + "/data/adb/ksu/bin/ksud sepolicy patch 'allow ksu mnt_vendor_file dir { search read"
@@ -46,7 +52,21 @@ public final class CapabilityRepository {
             + " BandCapability'\n"
             + "backup=$F.wifi7toggle.stock\n"
             + "[ -f \"$backup\" ] || backup=$F.bak\n"
-            + "[ -f \"$backup\" ] && [ ! -L \"$backup\" ] || fail 'No safe stock backup'\n"
+            // Without a legacy WiFi-7-Toggle backup (fresh install, or the sidecar lost to an OTA),
+            // use Ember's own recorded stock baseline, or record one now when the live
+            // configuration is still stock (BandCapability=3). A baseline is only ever taken from a
+            // file that is already stock, so an already-modified file is never mistaken for stock.
+            + "if [ ! -f \"$backup\" ] || [ -L \"$backup\" ]; then\n"
+            + " E=/data/adb/oppopilot/wifi-capability-stock.ini\n"
+            + " if [ -f \"$E\" ] && [ ! -L \"$E\" ]; then\n"
+            + "  backup=$E\n"
+            + " elif grep -qE '^[[:space:]]*BandCapability=3[[:space:]]*$' \"$F\"; then\n"
+            + "  cp -p \"$F\" \"$E.tmp\" && mv -f \"$E.tmp\" \"$E\" && backup=$E || fail 'Could not"
+            + " record a stock baseline'\n"
+            + " fi\n"
+            + "fi\n"
+            + "[ -f \"$backup\" ] && [ ! -L \"$backup\" ] || fail 'No safe stock backup: enable 6"
+            + " GHz from a stock Wi-Fi configuration, or restore stock first.'\n"
             + "[ \"$(grep -c '^[[:space:]]*BandCapability=' \"$backup\")\" = 1 ] && grep -qE"
             + " '^[[:space:]]*BandCapability=3[[:space:]]*$' \"$backup\" || fail 'Invalid stock"
             + " backup'\n"

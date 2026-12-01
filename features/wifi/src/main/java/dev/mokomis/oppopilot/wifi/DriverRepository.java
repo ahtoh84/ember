@@ -21,7 +21,7 @@ public final class DriverRepository {
   }
 
   private String prefix() throws Exception {
-    return Shell.guard() + Shell.lock("wifi") + runtime() + "\n";
+    return Shell.guard() + Shell.lockAfterBoot("wifi", 60) + runtime() + "\n";
   }
 
   public String inspect() throws Exception {
@@ -135,6 +135,51 @@ public final class DriverRepository {
                     + " before claiming restoration'\n")
             + "echo 'Thermal command submitted. Firmware offers no verified threshold readback;"
             + " this is not measured confirmation.'\n");
+  }
+
+  /**
+   * Finishes a driver operation that was interrupted (its pending marker is still there). No swap
+   * can be running: this holds the Wi-Fi lock, which the startup helper takes while swapping. When
+   * this kernel boot's verified load record matches the interrupted target and that module and
+   * wlan0 are present, the load had completed: the marker is cleared. Otherwise the stock driver is
+   * reloaded and checked. Wi-Fi is then turned on. The watcher restarts unless disabled.
+   */
+  public String finishInterrupted() throws Exception {
+    return root.run(
+        prefix()
+            + owned()
+            + "[ -f \"$W/pending\" ] || fail 'No interrupted driver operation to finish.'\n"
+            + "no_ini_overrides\n"
+            + "stop_watchers\n"
+            + "want=$(cat \"$W/pending\")\n"
+            + "case \"$want\" in patched|stock) ;; *) want=unknown ;; esac\n"
+            + "if [ \"$want\" != unknown ] && same_boot_load \"$want\"; then\n"
+            + " rm -f \"$W/pending\"\n"
+            + " log \"Interrupted $want load had completed (verified this boot); marker cleared\"\n"
+            + " result=\"The $want driver had finished loading in this boot; nothing was reloaded.\"\n"
+            + "else\n"
+            + " wifi_toggle disable || true\n"
+            + " sleep 3\n"
+            + " if [ -d /sys/module/qca_cld3_wcn7750 ]; then rmmod qca_cld3_wcn7750 || fail 'Could"
+            + " not unload the running driver; the marker was kept. Keep USB connected.'; fi\n"
+            + " insmod \"$STOCK\" prealloc_disabled=1 || fail 'The stock driver did not load; the"
+            + " marker was kept. Keep USB connected.'\n"
+            + " wait_interface || fail 'The stock driver loaded but wlan0 did not appear; the marker"
+            + " was kept.'\n"
+            + " printf stock > \"$W/loaded\"\n"
+            + " cat /proc/sys/kernel/random/boot_id > \"$W/loaded-boot\"\n"
+            + " rm -f \"$W/pending\"\n"
+            + " log 'Interrupted operation: state unverified, stock driver reloaded; marker cleared'\n"
+            + " result='The state could not be confirmed, so the stock driver was reloaded and wlan0"
+            + " checked.'\n"
+            + " sleep 3\n"
+            + "fi\n"
+            + "wifi_toggle enable || result=\"$result Turn Wi-Fi on in Settings.\"\n"
+            + "if [ ! -f \"$W/disabled\" ]; then nohup sh "
+            + BOOT
+            + " watch > \"$W/watcher-log\" 2>&1 < /dev/null & fi\n"
+            + "echo \"$result\"\n",
+        110);
   }
 
   public String disable() throws Exception {

@@ -2,7 +2,7 @@
 
 > The app was called **OppoPilot** until it was renamed **Ember**. Entries below keep the name in use when each check was made. The package ID (`dev.mokomis.oppopilot`), root folders (`/data/adb/oppopilot`), script markers and the Vector log tag (`OppoPilotRefresh`) are unchanged.
 
-Current version: **1.0.0** (earlier results below began with 0.1.0-test and 0.2.0-test). One connected OPPO Pad Mini OPD2515, ColorOS V16.1.0 / Android 16, KernelSU. Initial checks were followed by user-performed reboots and a final informed ADB reboot; results are separated below. The custom Punktfunk client/host were not included or modified.
+Current version: **1.1.0** (adds ColorOS 17 acceptance, not yet device-tested; see below) (earlier results below began with 0.1.0-test and 0.2.0-test). One connected OPPO Pad Mini OPD2515, ColorOS V16.1.0 / Android 16, KernelSU. Initial checks were followed by user-performed reboots and a final informed ADB reboot; results are separated below. The custom Punktfunk client/host were not included or modified.
 
 ## Build and automated checks
 
@@ -98,3 +98,49 @@ The managed Wi-Fi backend and controller daemon own their boot/runtime services,
 Not yet verified: reliable automatic post-boot Wi-Fi association and optional GPU startup; active-client raw/MMAP selection after reboot; new latency, power/thermal or throughput improvements; physical Kishi haptics/handover; abrupt power loss. Ordinary native config saves are now atomic and restore prior in-memory settings on save failure, but a forced filesystem-error case was not performed on the device.
 
 This app consolidates controls; it does not establish a new performance improvement. It is development-signed, with production signing/release-channel work separate. Do not infer production or cross-firmware compatibility from one-device testing.
+
+## ColorOS 17 acceptance (1.1.0)
+
+- Firmware gates were unified in `core/Firmware.java`: ColorOS 16 + Android 16 (SDK 36) or ColorOS 17 + Android 17 (SDK 37). The GPU boot helper repeats the same table in shell.
+- Checked in the development container: JVM policy/root/display tests, the new firmware-gate test (Java rule, root-shell rule and GPU boot helper agree on 13 cases including mismatched pairs), the eight simulated Wi-Fi recovery tests and shell syntax checks passed.
+- **Not checked:** the Gradle/Android build and lint (no Android SDK in the container), and anything on a ColorOS 17 device: setup checklist, root writes, audio policy paths, 6 GHz configuration, GPU nodes, refresh hook loading, controller and wireless-debug helpers.
+- The Wi-Fi no-multi-link patch is unchanged and still requires the ColorOS 16 driver checksum; it is expected to refuse on ColorOS 17.
+
+## Google Integrations, LHDC in Audio, soft reboot (November 30, 2026)
+
+Checked on the development Mac against OPD2515 (ColorOS V17.0.0, Android 17, KernelSU 3.3.1 with a temporary root), with ColorCTS 2.8.0 and the `lhdc_allowlist` module still enabled:
+
+- `tests/run-jvm-tests.sh` (now including `GoogleTest` and `LhdcTest`), `python3 tests/test_wifi_recovery.py` and `./gradlew assembleDebug lintDebug` passed (lint: 0 errors). The new tests cover value validation before root, the ColorCTS import, hook-status rules, prefix validation and injection refusal, list building by the shipped `lhdc.sh` on fixtures (append, merge into an existing section, insert inside a section, junk/duplicate prefixes, stock file untouched), and `sh -n` on every generated root script including the soft reboot.
+- On the tablet, read-only: `GoogleRepository.read()` (≈1.2 s) and `LhdcRepository.read()` parsed the real output: Google app enabled and default assistant, ColorCTS installed and enabled in Vector, Ember's scope `system` only, 10 paired devices, the module's `40:ed:98` prefix and its bind mount reported as "other". The ColorCTS import read its saved hold 400 ms / delay 0 ms. `lhdc.sh` ran under toybox in dry mode against a copy of the interop list and appended the section correctly.
+- On the tablet, refusal paths: turning on Circle to Search was refused because ColorCTS is enabled in Vector, and saving an LHDC list was refused because the module is enabled. Afterwards there were no `persist.ember.google.*` properties, no locks, no LHDC state and the module's bind mount was unchanged.
+- Then, after the user disabled ColorCTS in Vector and deleted the `lhdc_allowlist` module: the old module's bind stayed mounted, its source shown in mountinfo as `/adb/modules/lhdc_allowlist/…//deleted`. Ember now classifies the bind by that source path (its own, the old module's, or another tool's). It reported `module` and recovered `40:ed:98` from the mounted list for import.
+- Installed this debug build over Ember with `adb install -r`. Installing did **not** widen Vector's scope from `scope.list` (it stayed `system`); it was added with `vector-cli scope add dev.mokomis.oppopilot com.android.systemui/0 com.android.launcher/0 com.google.android.googlequicksearchbox/0` and read back.
+- Soft reboot through `Shell.softReboot` (run over adb): `boot_id` was unchanged and uptime continued (no kernel reboot), root (`id -u` 0) was still there afterwards, and the old module's bind mount survived. Vector's log showed both entry classes loading from one `java_init.list` (`display.ModuleEntry`, `google.hook.GoogleModuleEntry`), "Per-app refresh policy hook installed", "Google: Google integrations ready in system", and Ember loading in the Google app's processes. With every Google switch still off, no SystemUI/launcher hooks were installed, as designed.
+- **Not checked:** Vector applying the wider `scope.list` by itself (it didn't on install); any Google hook installing or working (gesture, Hey Google, power key, guard, Pixel identity) under Ember; LHDC applying, or Bluetooth picking it up, through Ember; the soft reboot started from Ember's own UI (only the same script over adb), and whether a soft reboot re-runs `post-fs-data.d`; the slide-down banner and side-bar button on screen. Whether SystemUI and the launcher can read `persist.*` (`default_prop`) was inferred from a `run-as` read in Ember's app domain, not observed in those processes.
+
+
+## Wi-Fi after a soft reboot: incident and fix (November 30, 2026)
+
+- **What broke:** installing this tree's build replaced the app-side Wi-Fi assets with ColorOS 16 values (stock `cf48075d…`), while the tablet runs the ColorOS 17 port from `ember-cos17-v2` (stock `9e3f0c7d…`, patched `a5e66a2c…`). Every driver operation then refused the firmware. Separately, the soft reboot started from Ember's side bar at 15:32 re-ran `service.d/oppopilot-wifi.sh`, which reloaded the already-loaded patched driver. "Turning off custom Wi-Fi driver" at 15:32:54 stopped that helper in its last 3-second wait, after `loaded`/`loaded-boot` were written but before Wi-Fi was re-enabled and `pending` removed. Wi-Fi stayed off and every driver control refused.
+- **Fix:** ColorOS 17 values, `scripts/find-wifi-offsets.py` and the band-baseline change ported from `ember-cos17-v2`. Running `patch-driver.sh` locally on the user's stock copy (`9e3f0c7d…`, identical to `/vendor_dlkm`) produced exactly the installed `a5e66a2c…`. The boot helper skips the swap when this kernel boot already has a verified patched load, and holds the Wi-Fi lock while swapping. App operations wait for a live boot owner and clear a dead one's lock (`ShellLockTest`; `same_boot_load` cases in `test_wifi_recovery.py`). Added the *Finish the interrupted change* recovery.
+- **On the tablet:** `pending=patched`, `loaded=patched`, `loaded-boot` equal to the current boot id, module and wlan0 present. `finishInterrupted` (the app's code over adb) took the verified branch: no reload, marker cleared, Wi-Fi enabled. Wi-Fi then associated on 5 GHz. The `disabled` marker from the interrupted "turn off" was left as the user's choice. The new boot helper isn't installed on the tablet yet (Wi-Fi page → Update); its soft-reboot skip hasn't been observed on the device.
+
+## Setup actions in the app (November 30, 2026)
+
+Device commands that were run by hand while porting ColorCTS are now Ember actions.
+
+- **On the tablet**, through the app's repository code over adb, all into states the tablet was already in:
+  - `enableGoogleApp`, `makeGoogleAssistant` (role holder and assistant setting both read back as Google) and `allowScreenContext` succeeded.
+  - `setUpVector` ran the real `vector-cli scope set`/`modules enable`. Readback: scope system, System UI, launcher and Google; Ember enabled; ColorCTS and MiCTS disabled.
+  - `setAnimationScale("0.25")` read back 0.25 on all three scales.
+  - The LHDC read reported the old module's bind and an empty codec (nothing connected).
+- **JVM checks:** `sh -n` passes on every new script; the animation-scale allowlist refuses other values before root; MiCTS counts as a conflict; the assistant needs both the role and the setting.
+- **Not checked on the tablet:** the power-button switch's `speech_assist_power_wakeup` handling (the switch wasn't toggled); LHDC save/remove through `nsenter`, and `restartBluetooth` (not run, to avoid disconnecting headphones); the new soft-reboot notice and setup card on screen.
+
+
+## LHDC save failure and fix (November 30, 2026)
+
+- **Symptom:** "The list could not be applied; the previous list was put back." The save's mount readback was `grep -q ' $S ' /proc/1/mounts`. `$S` sits inside single quotes, so it searched for the literal text and every save rolled back. The same mistake in `remove()` skipped its "still mounted" check. `sh -n` can't catch this.
+- **Fix:** one shared `mounted_in_init` check with the variable expanded. `LhdcTest` now runs it against a fake mounts table, both present and absent. A scan of all scripts added this session found no other single-quoted shell variables.
+- **Ruled out:** the mount namespace. Ember's app-started root (`run-as` + `su`, context `u:r:ksu:s0`) shares init's mount namespace, and `nsenter`, `/proc/1/mounts` and the file read all worked there. The helper ran live under `nsenter -t 1 -m` with tracing: built, labelled, bind-mounted, `cmp` equal.
+- **On the tablet:** the fixed `save(["40:ed:98"])` over adb succeeded. Read back: helper installed, mount `ours`, status `active 40:ed:98`, and init's view of the file ends with the allowlist section. Bluetooth hasn't been restarted, so whether LHDC is selected again hasn't been observed.

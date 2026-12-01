@@ -35,7 +35,9 @@ public final class AudioRepository {
         + "[ \"$(id -u)\" = 0 ]\n"
         + "[ \"$(getprop ro.product.model)\" = OPD2515 ] || { echo 'Only OPD2515 supported';"
         + " exit 1; }\n"
-        + "[ \"$(getprop ro.build.version.sdk)\" = 36 ] || { echo 'Only Android 16"
+        + dev.mokomis.oppopilot.core.Firmware.shellTest()
+        + " || { echo 'Only "
+        + dev.mokomis.oppopilot.core.Firmware.SUPPORTED_TEXT
         + " supported'; exit 1; }\n"
         + "S="
         + STOCK

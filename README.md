@@ -2,9 +2,9 @@
 
 **One root app that fixes what holds the OPPO Pad Mini (OPD2515) back, especially for game streaming.**
 
-> **ColorOS 16 only, for now.** Ember has only been tested on ColorOS 16 (V16.1.0, build OPD2515_16.0.10.500) on one tablet. Its fixes target that firmware, and Ember refuses to make changes on anything else.
+> **One exact firmware: OPD2515_17.0.0.103(CN01), ColorOS 17 (V17.0.0) on Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`.** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (from ColorCTS) and an LHDC allowlist. The Wi-Fi driver patch only fits that build's driver; root operations refuse other ColorOS/Android versions, and the setup checklist flags any other build or kernel. Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
 
-**Version 1.0** · [Download](https://github.com/Mokomis/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
+**Version 1.1** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
 
 ## Why Ember exists
 
@@ -22,12 +22,25 @@ None of these are hardware limits. Each comes down to an allowlist, a configurat
 
 I built Ember for my own tablet and I'm sharing it because the same problems affect every OPPO Pad Mini owner who streams games. It has been tested on one tablet, so read [what has and hasn't been tested](docs/VERIFICATION.md) before you rely on it.
 
+## ColorOS 17 Wi-Fi driver
+
+The no-multi-link driver patch is made for one exact driver, checked by checksum. This build carries the ColorOS 17 values (stock `9e3f0c7d…`, patched `a5e66a2c…`, offsets `0x4a8e60` and `0x3e1e98`); the ColorOS 16 driver is refused. After a system update that changes the driver, recompute them:
+
+```sh
+adb pull /vendor_dlkm/lib/modules/qca_cld3_wcn7750.ko .
+python3 scripts/find-wifi-offsets.py qca_cld3_wcn7750.ko
+```
+
+The tool locates the two MLO-guard branches by symbol and prints the new offsets and checksums. If it reports anything other than one clean candidate per function, disassemble the driver and review by hand before changing `runtime.sh` and `patch-driver.sh`.
+
 ## What it fixes
 
 | Problem | What Ember does |
 |---|---|
 | ColorOS picks each app's refresh rate | Lets you choose Adaptive, 60, 120 or 144 Hz per app, through a small hook loaded by Vector |
 | Low-latency audio only for allowlisted apps | Adds the apps you choose to both ColorOS audio allowlists, keeping every other entry |
+| LHDC only for headphones on ColorOS's list | Adds the Bluetooth address prefixes you choose to ColorOS's LHDC v3 allowlist, through a bind mount (Audio tab) |
+| No Circle to Search, "Hey Google" or Google assistant on China ColorOS | Google Integrations tab, merged from ColorCTS: gesture-bar Circle to Search, hotword permissions, power-button assistant, and protection of Google's apps from the HeyTap store |
 | 6 GHz networks hidden | Turns on the 6 GHz band in the radio's configuration, keeping the rest of the file |
 | Wi-Fi 7 link narrows to 80 MHz at light load | Loads a copy of the tablet's own Wi-Fi driver, changed to connect without multi-link, so the width never switches |
 | Wi-Fi pauses from a faulty temperature sensor | Raises the firmware's throttle points above the false readings (only helps while the tablet is fairly cool) |
@@ -42,13 +55,13 @@ Every fix is optional and off until you turn it on. In the app, each one explain
 - **Nothing changes until you confirm it.** Opening a screen only reads the current state. Every change names what it will do and asks first.
 - **Changes are checked.** Ember reads each change back and rolls it back if it doesn't match. The one exception is the Wi-Fi thermal command: the firmware can't report its thresholds, so Ember can only confirm the command was sent.
 - **Originals are kept.** Files are backed up before they change, and every fix has a way back to stock in its own screen or in Recovery.
-- **Exact device, exact firmware.** Root operations refuse to run unless the tablet is an OPD2515 on Android 16 and ColorOS 16. The Wi-Fi driver copy is only made if your stock driver matches the exact expected checksum, and the original is never modified.
+- **Exact device, exact firmware.** Root operations refuse to run unless the tablet is an OPD2515 on ColorOS 17 with Android 17, and the setup checklist checks for the exact tested build and kernel. The Wi-Fi driver copy is only made if your stock driver matches the exact expected checksum, and the original is never modified.
 - **No vendor files shipped.** The driver change is made on your tablet, from your tablet's own driver.
 - **No tracking.** No analytics, ads, accounts or remote services. The only network use is local, between the app and its rumble service.
 
 ## What you need
 
-- An OPPO Pad Mini (OPD2515) on ColorOS 16 / Android 16.
+- An OPPO Pad Mini (OPD2515) on firmware **OPD2515_17.0.0.103(CN01)** (ColorOS 17, Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`). Other builds: the Wi-Fi driver patch refuses to install and the other fixes are untested.
 - Root with [KernelSU](https://kernelsu.org), which means an unlocked bootloader. Other root solutions aren't supported.
 - For per-app refresh rates only: [Zygisk Next](https://github.com/Dr-TSNG/ZygiskNext) and [Vector](https://github.com/JingMatrix/Vector).
 
@@ -56,7 +69,7 @@ The setup checklist that opens on first start checks each of these and walks you
 
 ## Install
 
-1. Download `Ember-1.0.0.apk` from the [latest release](https://github.com/Mokomis/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
+1. Download `Ember-1.1.0.apk` from the [latest release](https://github.com/okpossibility-oss/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
 2. In **KernelSU → Superuser**, turn on root for **Ember**.
 3. Open Ember and work through the **setup checklist**, then tap **Proceed**.
 4. Use the **Dashboard** to see what is on, and each feature's page to change it. **Apps** holds the per-app refresh rate and audio choices.
@@ -75,7 +88,7 @@ Ember was called **OppoPilot** before 1.0 and keeps the same package ID (`dev.mo
 - **GPU:** supported manual floors, readback/rollback, stock restore and opt-in one-shot application at startup. No unreliable Android foreground watcher is carried over.
 - **Controller:** Rumblebridge native-service install/update/start/stop/uninstall, authenticated haptic settings, test requests and Razer handover. The underlying controller-forwarding daemon remains independent of the UI. You may not need it: in XInput mode the Kishi is an Xbox-style pad, but this tablet's kernel lacks `CONFIG_JOYSTICK_XPAD_FF`, so Android finds no motors. Moonlight forks (Artemis, Artemide) work around that with their own driver ("Xbox 360/One USB gamepad driver" and "Override native Xbox gamepad support" on, Auto XInput Mode off in Razer Nexus), reported by a user but not tested here. The standalone open-source [Rumblebridge](https://github.com/Mokomis/rumblebridge) (MIT) remains an alternative, with its own control panel for status and settings.
 - **Developer tools:** opt-in wireless-debugging boot/reconnect recovery, preserving the existing Android pairing/network rules.
-- **Recovery:** protected baselines, ownership/conflict checks, pending-operation inspection, local operation history and explicit reboot control.
+- **Recovery:** protected baselines, ownership/conflict checks, pending-operation inspection, local operation history and explicit soft-reboot control (never a full reboot).
 
 Opening a screen does not change device settings or migrate services. The existing buffer experiment is recognized and remains disabled. There is no global “optimize everything” action.
 
@@ -86,10 +99,10 @@ Opening a screen does not change device settings or migrate services. The existi
 Refresh control still needs Zygisk Next and Vector/libxposed API 102. To switch the embedded hook:
 
 1. In Vector, disable **OPD2515 Refresh Manager**.
-2. Enable **Ember**, scoped only to **System Framework** (`system`).
-3. Reboot deliberately and verify a foreground app at 60/120/144 Hz.
+2. Enable **Ember**, scoped to **System Framework** (`system`). For Google Integrations, also tick **System UI**, **System Launcher** and **Google**, and turn ColorCTS off.
+3. Do a KernelSU soft reboot (Ember's side bar, or KernelSU → Reboot → Soft reboot) and verify a foreground app at 60/120/144 Hz.
 
-Never run both refresh hooks together. The old loaded hook can serve Ember's compatible properties before migration. The app does not silently edit Vector's database or reboot. Known launcher-package hash collisions are refused before any write; the inherited legacy hash namespace is preserved for compatibility.
+Never run both refresh hooks together. The old loaded hook can serve Ember's compatible properties before migration. The app does not silently edit Vector's database, and it never starts a full reboot: with a temporary root a full reboot loses root. It only soft reboots when you ask. Known launcher-package hash collisions are refused before any write; the inherited legacy hash namespace is preserved for compatibility.
 
 ### Audio
 
@@ -104,6 +117,10 @@ The Wi-Fi no-MLO patch and firmware thermal workaround are separate choices. Ado
 About the thermal workaround: one of the Wi-Fi chip's seven sensors (sensor 6) now and then reads 60–112 °C while the chip is really at 38–40 °C, and on stock thresholds (90 / 105 °C) each false reading pauses transmission for 15–100 ms, about ten times a minute. That happens at any temperature, including on an idle tablet. Raising the thresholds to 118 / 125 °C removed the pauses with the chip at 38–40 °C (a one-minute ping test found no stalls in three runs, versus 3–6 stalls of about 100 ms on stock; the shorter pauses don't show up in that test). The false readings add on top of the chip's real temperature, though: in one run with the chip at 57–62 °C after about 15 minutes of streaming, a reading of 119 °C crossed 118 °C and the pauses returned: 2 stalls of about 290 ms each in 30 seconds. Where between 40 and 60 °C it starts to fail hasn't been measured. A chip that really overheats is throttled 28 °C later than stock. All of this comes from one OPPO Pad Mini, one firmware build (OPD2515_16.0.10.500) and one router; the sensor fault may be a defect of that one unit and may not apply to other OPPO Pad Minis, let alone other OPPO, OnePlus or realme devices. Even where it happens, the pauses are short enough that you may never notice them unless you watch bandwidth while game streaming; the workaround just makes sure they aren't an issue.
 
 Boot helpers are root-owned files under `/data/adb/oppopilot` and `/data/adb/service.d`. They continue without the UI; removing the APK does **not** uninstall root services or revert persistent configuration. Use each feature's removal/restore controls first. No unrelated service.d files are removed.
+
+## Firmware
+
+Only ColorOS 17 on Android 17 is accepted, and only build OPD2515_17.0.0.103(CN01) with the kernel above has been tested. ColorOS 16 support was dropped because the Wi-Fi driver patch, thermal command and hooks are built for ColorOS 17. After an OTA, check the setup checklist's *Tested firmware build and kernel* item, and recompute the Wi-Fi offsets with `scripts/find-wifi-offsets.py` before using the custom driver.
 
 ## Build and checks
 

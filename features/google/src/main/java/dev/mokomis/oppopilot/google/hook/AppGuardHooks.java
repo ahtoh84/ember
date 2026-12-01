@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from ColorCTS GoogleAppGuardHooker (MIT, see THIRD_PARTY_LICENSE_COLORCTS.txt).
+package dev.mokomis.oppopilot.google.hook;
+
+import android.content.ComponentName;
+import android.os.Binder;
+import dev.mokomis.oppopilot.google.GoogleSettings;
+import io.github.libxposed.api.XposedInterface;
+import java.io.*;
+import java.lang.reflect.Method;
+import java.util.*;
+
+/**
+ * system_server: stop OPPO's app store (HeyTap Market) disabling or hiding Google's core apps. Only
+ * those callers and only disable/hide requests are blocked; the user and other apps are unaffected.
+ */
+final class AppGuardHooks {
+  private AppGuardHooks() {}
+
+  private static final int PER_USER_RANGE = 100000;
+  private static final Set<String> PROTECTED =
+      new HashSet<>(
+          Arrays.asList(
+              "com.android.vending",
+              "com.google.android.gms",
+              "com.google.android.gsf",
+              "com.google.android.googlequicksearchbox"));
+  private static final Set<String> BLOCKED_CALLERS =
+      new HashSet<>(Arrays.asList("com.heytap.market", "com.oppo.market"));
+  /** COMPONENT_ENABLED_STATE_DISABLED, _DISABLED_USER, _DISABLED_UNTIL_USED. */
+  private static final Set<Integer> DISABLE_STATES = new HashSet<>(Arrays.asList(2, 3, 4));
+
+  private static volatile Map<Integer, String> appIdToPackage = new HashMap<>();
+
+  static void install(ClassLoader cl) throws Exception {
+    Class<?> c = cl.loadClass("com.android.server.pm.PackageManagerService$IPackageManagerImpl");
+    int n = 0;
+    for (Method m : c.getDeclaredMethods()) {
+      XposedInterface.Hooker h;
+      switch (m.getName()) {
+        case "setApplicationEnabledSetting": // (pkg, state, flags, userId, callingPackage)
+          h = chain -> blocks(chain.getArg(0), chain.getArg(1), "disabling") ? null : chain.proceed();
+          break;
+        case "setComponentEnabledSetting": // (ComponentName, state, flags, userId, callingPackage)
+          h =
+              chain -> {
+                Object cn = chain.getArg(0);
+                String pkg = cn instanceof ComponentName ? ((ComponentName) cn).getPackageName() : null;
+                return blocks(pkg, chain.getArg(1), "disabling a component of") ? null : chain.proceed();
+              };
+          break;
+        case "setComponentEnabledSettings": // (List<ComponentEnabledSetting>, userId, callingPackage)
+          h = AppGuardHooks::filterBatch;
+          break;
+        case "setApplicationHiddenSettingAsUser": // (pkg, hidden, userId): boolean
+          h =
+              chain ->
+                  Boolean.TRUE.equals(chain.getArg(1)) && blocks(chain.getArg(0), 2, "hiding")
+                      ? false
+                      : chain.proceed();
+          break;
+        default:
+          continue;
+      }
+      HookEnv.hook(m, h);
+      n++;
+    }
+    HookEnv.info("Google app guard hooks: " + n);
+  }
+
+  private static boolean blocks(Object pkg, Object state, String what) {
+    if (!HookEnv.on(GoogleSettings.GUARD)) return false;
+    if (!PROTECTED.contains(pkg) || !DISABLE_STATES.contains(state)) return false;
+    String caller = blockedCaller();
+    if (caller == null) return false;
+    HookEnv.info("blocked " + caller + " from " + what + " " + pkg);
+    return true;
+  }
+
+  private static Object filterBatch(XposedInterface.Chain chain) throws Throwable {
+    if (!HookEnv.on(GoogleSettings.GUARD) || !(chain.getArg(0) instanceof List))
+      return chain.proceed();
+    List<?> list = (List<?>) chain.getArg(0);
+    String caller = blockedCaller();
+    if (caller == null) return chain.proceed();
+    List<Object> kept = new ArrayList<>();
+    for (Object s : list) {
+      boolean drop = false;
+      try {
+        String pkg = (String) s.getClass().getMethod("getPackageName").invoke(s);
+        Object state = s.getClass().getMethod("getEnabledState").invoke(s);
+        drop = PROTECTED.contains(pkg) && DISABLE_STATES.contains(state);
+      } catch (Throwable ignored) {
+      }
+      if (!drop) kept.add(s);
+    }
+    if (kept.size() == list.size()) return chain.proceed();
+    HookEnv.info("blocked " + caller + " from disabling " + (list.size() - kept.size()) + " Google entries");
+    if (kept.isEmpty()) return null;
+    Object[] args = chain.getArgs().toArray();
+    args[0] = kept;
+    return chain.proceed(args);
+  }
+
+  private static String blockedCaller() {
+    String pkg = callerPackage();
+    return pkg != null && BLOCKED_CALLERS.contains(pkg) ? pkg : null;
+  }
+
+  private static String callerPackage() {
+    int appId = Binder.getCallingUid() % PER_USER_RANGE;
+    String known = appIdToPackage.get(appId);
+    if (known != null) return known;
+    Map<Integer, String> map = new HashMap<>();
+    try (BufferedReader r = new BufferedReader(new FileReader("/data/system/packages.list"))) {
+      for (String line; (line = r.readLine()) != null; ) {
+        String[] p = line.split(" ");
+        if (p.length > 1 && p[1].matches("\\d+")) map.put(Integer.parseInt(p[1]) % PER_USER_RANGE, p[0]);
+      }
+      appIdToPackage = map;
+    } catch (Throwable ignored) {
+    }
+    return appIdToPackage.get(appId);
+  }
+}

@@ -86,7 +86,7 @@ public final class DeveloperRepository {
   public String keepAfterReset(boolean enabled) throws Exception {
     return root.run(
         Shell.guard()
-            + Shell.lock("wifi")
+            + Shell.lockAfterBoot("wifi", 60)
             + "[ -f /data/adb/oppopilot/wifi/ready ] || fail 'Install the Wi-Fi backend first'\n"
             + (enabled ? "touch" : "rm -f")
             + " /data/adb/oppopilot/wifi/keep-adb-wifi\n"

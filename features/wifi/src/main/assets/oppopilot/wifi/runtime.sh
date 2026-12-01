@@ -3,8 +3,8 @@
 # Shared by foreground lifecycle operations and the boot watcher. No system partition writes.
 W=/data/adb/oppopilot/wifi
 STOCK=/vendor_dlkm/lib/modules/qca_cld3_wcn7750.ko
-STOCK_SHA=cf48075da65d6b10e47ddff230807270f522b0358253db8d183c608cdf495a54
-PATCHED_SHA=916d50a02c076f33f62cb181487542ab0bb1021f0063f051b6938bbc8b85a6a4
+STOCK_SHA=9e3f0c7da2c14e163ab406486ccf69cd647a328432898073bca2c744e6797389
+PATCHED_SHA=a5e66a2c2685cc9eab987354ae857db0817c87a525f665b9d5446c44b40bf98b
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 fail() { echo "$*" >&2; exit 1; }
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$W/log"; }
@@ -30,8 +30,21 @@ android_svc() { /system/bin/svc "$@"; }
 wifi_toggle() { android_svc wifi "$1" </dev/null >/dev/null 2>&1; }
 thermal() {
  [ -e /sys/class/net/wlan0/unit_test_target ] || return 1
- if [ "$1" = on ]; then values='42 6 9 118 125 100 20 0'; else values='42 6 9 90 105 100 20 0'; fi
+ if [ "$1" = on ]; then values='67 4 88 118 125 100 20 0'; else values='67 4 88 90 105 100 20 0'; fi
  printf '%s\n' "$values" > /sys/class/net/wlan0/unit_test_target
+}
+# Ember's Wi-Fi lock. The boot helper takes it while it swaps drivers (marking it with
+# boot-owner and its pid), so app operations wait instead of interrupting a swap.
+WLOCK=/data/adb/oppopilot/wifi.lock
+# Whether this kernel boot already has a verified load of driver $1 that is still running. A
+# KernelSU soft reboot restarts Android but keeps the kernel, its modules and the boot id.
+MODULE_DIR=/sys/module/qca_cld3_wcn7750
+IFACE_DIR=/sys/class/net/wlan0
+BOOT_ID=/proc/sys/kernel/random/boot_id
+same_boot_load() {
+ [ -d "$MODULE_DIR" ] && [ -d "$IFACE_DIR" ] &&
+ [ -f "$W/loaded-boot" ] && cmp -s "$W/loaded-boot" "$BOOT_ID" &&
+ [ "$(cat "$W/loaded" 2>/dev/null)" = "$1" ]
 }
 wait_interface() {
  tries=0

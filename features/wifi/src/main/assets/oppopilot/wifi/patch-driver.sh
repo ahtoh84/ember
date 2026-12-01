@@ -10,8 +10,8 @@ STOCK=${1:-/vendor_dlkm/lib/modules/qca_cld3_wcn7750.ko}
 OUT=${2:-/data/adb/wifi-fix/qca_cld3_wcn7750.nomlo.ko}
 # Driver 5.2.1.144V from ColorOS OPD2515_16.0.10.500(CN01). The offsets below are only right
 # for this exact file.
-STOCK_SHA=cf48075da65d6b10e47ddff230807270f522b0358253db8d183c608cdf495a54
-PATCHED_SHA=916d50a02c076f33f62cb181487542ab0bb1021f0063f051b6938bbc8b85a6a4
+STOCK_SHA=9e3f0c7da2c14e163ab406486ccf69cd647a328432898073bca2c744e6797389
+PATCHED_SHA=a5e66a2c2685cc9eab987354ae857db0817c87a525f665b9d5446c44b40bf98b
 
 sha() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -34,8 +34,8 @@ patch() {
   printf '\003\000\000\024' | dd of="$OUT" bs=1 seek="$1" conv=notrunc 2>/dev/null \
     || { rm -f "$OUT"; die "write failed at offset $1"; }
 }
-patch $((0x4a8234)) 61000054
-patch $((0x3e1650)) 68000035
+patch $((0x4a8e60)) 61000054
+patch $((0x3e1e98)) 68000035
 
 [ "$(sha "$OUT")" = "$PATCHED_SHA" ] || { rm -f "$OUT"; die "the patched file does not have the expected checksum"; }
 chmod 600 "$OUT"

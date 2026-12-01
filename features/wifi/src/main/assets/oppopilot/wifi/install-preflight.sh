@@ -4,7 +4,7 @@ mkdir -p "$W"; chmod 700 "$W"
 [ ! -f "$W/ready" ] || fail 'Backend already installed; remove deliberately before replacing it'
 [ ! -e /data/adb/service.d/oppopilot-wifi.sh ] || fail 'Manager boot path already exists; refusing overwrite'
 [ ! -f "$W/installing" ] || fail 'Interrupted installation needs recovery review'
-[ "$(sha "$STOCK")" = "$STOCK_SHA" ] || fail 'Stock driver is incompatible'
+[ "$(sha "$STOCK")" = "$STOCK_SHA" ] || fail "Stock driver is incompatible: the no-multi-link patch was made for the Wi-Fi driver of OPD2515_17.0.0.103(CN01), kernel 6.12.69-android16-6-g242e1a07f878-ab15865446-4k. This tablet runs $(getprop ro.build.display.id), kernel $(uname -r). Recompute the offsets with scripts/find-wifi-offsets.py."
 no_ini_overrides
 legacy_removed=0
 install_ok=0

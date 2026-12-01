@@ -56,8 +56,9 @@ final class SetupChecklist {
             "Supported tablet",
             "Ember's fixes target one exact tablet and firmware; on anything else they could do"
                 + " harm, so they refuse to run.",
-            "For now Ember only supports the OPPO Pad Mini (OPD2515) on ColorOS 16 / Android 16."
-                + " Other ColorOS versions haven't been tested.",
+            "For now Ember only supports the OPPO Pad Mini (OPD2515) on "
+                + Firmware.SUPPORTED_TEXT
+                + ". Other ColorOS versions haven't been tested.",
             null,
             null,
             null,
@@ -67,18 +68,50 @@ final class SetupChecklist {
                   (rom.isEmpty() ? "" : "ColorOS " + rom.replaceFirst("^V", "") + " / ")
                       + "Android "
                       + Build.VERSION.RELEASE;
-              if (!"OPD2515".equals(Build.MODEL) || Build.VERSION.SDK_INT != 36)
+              if (!Firmware.MODEL.equals(Build.MODEL)
+                  || !Firmware.supportedSdk(Build.VERSION.SDK_INT))
                 return CheckResult.missing(
                     "This is " + Build.MANUFACTURER + " " + Build.MODEL + " on " + os + ".");
               // Same rule as Shell.guard(), which makes every root operation refuse to run.
               if (rom.isEmpty())
                 return CheckResult.missing(
                     "OPPO Pad Mini (OPD2515) on " + os + ", but it doesn't report a ColorOS"
-                        + " version. Ember only supports ColorOS 16 for now.");
-              if (!rom.matches("V?16(\\..*)?"))
+                        + " version. Ember only supports "
+                        + Firmware.SUPPORTED_TEXT
+                        + " for now.");
+              if (!Firmware.supported(Build.VERSION.SDK_INT, rom))
                 return CheckResult.missing(
-                    "This tablet runs " + os + ". Ember only supports ColorOS 16 for now.");
+                    "This tablet runs "
+                        + os
+                        + ". Ember only supports "
+                        + Firmware.SUPPORTED_TEXT
+                        + " for now.");
               return CheckResult.met("OPPO Pad Mini (OPD2515) on " + os + ".");
+            }),
+        new Requirement(
+            "setup.build",
+            true,
+            "Tested firmware build and kernel",
+            "This release was made and tested on one exact firmware build. The Wi-Fi driver patch"
+                + " only fits that build's driver and kernel, and the hooks look for that build's"
+                + " internal code.",
+            "Ember expects "
+                + Firmware.TESTED_BUILD
+                + " with kernel "
+                + Firmware.TESTED_KERNEL
+                + ".\n"
+                + "On another build the custom Wi-Fi driver refuses to install, and the other fixes"
+                + " haven't been tested. Updating ColorOS (OTA) changes the build.",
+            null,
+            null,
+            null,
+            (c, root) -> {
+              String build = Build.DISPLAY, kernel = System.getProperty("os.version", "");
+              return Firmware.testedBuild(build, kernel)
+                  ? CheckResult.met(build + ", kernel " + kernel + ".")
+                  : CheckResult.missing(
+                      "This tablet runs " + build + ", kernel " + kernel + ". The Wi-Fi driver"
+                          + " patch won't install, and other fixes are untested here.");
             }),
         new Requirement(
             "setup.kernelsu.app",

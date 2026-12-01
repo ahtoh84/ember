@@ -38,10 +38,10 @@ public final class Shell {
         + "[ \"$(id -u)\" = 0 ] || fail 'Root required'\n"
         + "[ \"$(getprop ro.product.model)\" = OPD2515 ] || fail 'Only OPD2515 is"
         + " supported'\n"
-        + "[ \"$(getprop ro.build.version.sdk)\" = 36 ] || fail 'Only Android 16 is"
-        + " supported'\n"
-        + "case \"$(getprop ro.build.version.oplusrom)\" in V16 | V16.* | 16 | 16.*) ;;"
-        + " *) fail 'Only ColorOS 16 is supported' ;; esac\n";
+        + Firmware.shellTest()
+        + " || fail 'Only "
+        + Firmware.SUPPORTED_TEXT
+        + " is supported'\n";
   }
 
   public static String lock(String id) {
@@ -58,9 +58,48 @@ public final class Shell {
         + "umask 077\n";
   }
 
+  /**
+   * Like {@link #lock}, but first waits (up to {@code seconds}) while a boot helper holds the lock
+   * for a swap, as the Wi-Fi helper does after a boot or soft reboot. A boot-held lock whose owner
+   * process is gone is removed; the helper's own pending marker still records an unfinished swap.
+   */
+  public static String lockAfterBoot(String id, int seconds) {
+    if (!id.matches("[a-z-]+")) throw new IllegalArgumentException("Invalid lock name");
+    return "BL=/data/adb/oppopilot/"
+        + id
+        + ".lock\n"
+        + "waited=0\n"
+        + "while [ -f \"$BL/boot-owner\" ]; do\n"
+        + " owner=$(cat \"$BL/boot-owner\" 2>/dev/null || true)\n"
+        + " case \"$owner\" in ''|*[!0-9]*) break ;; esac\n"
+        + " if ! kill -0 \"$owner\" 2>/dev/null; then rm -rf \"$BL\"; break; fi\n"
+        + " [ \"$waited\" -lt "
+        + seconds
+        + " ] || fail 'The startup helper is still changing the driver; try again in a minute.'\n"
+        + " sleep 1; waited=$((waited + 1))\n"
+        + "done\n"
+        + lock(id);
+  }
+
   public static String packageName(String value) {
     if (!value.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))
       throw new IllegalArgumentException("Invalid package name");
     return value;
+  }
+
+  /**
+   * KernelSU soft reboot: runs only {@code ksud soft-reboot}, detached so it outlives this root
+   * shell, and refuses without any fallback when this KernelSU has none. Ember never runs a full
+   * reboot; on a temporary root that would lose root. {@code manual} is shown on refusal.
+   */
+  public static String softReboot(String manual) {
+    String ksud = "/data/adb/ksud";
+    String how = manual.replace("'", "");
+    return guard()
+        + "[ -x " + ksud + " ] || fail 'KernelSU tools not found. " + how + "'\n"
+        + ksud + " help soft-reboot >/dev/null 2>&1 || fail 'This KernelSU has no soft reboot"
+        + " command. " + how + "'\n"
+        + "setsid sh -c 'sleep 1; exec " + ksud + " soft-reboot' </dev/null >/dev/null 2>&1 &\n"
+        + "echo started\n";
   }
 }

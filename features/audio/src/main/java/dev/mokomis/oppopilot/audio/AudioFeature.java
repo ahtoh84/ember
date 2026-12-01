@@ -27,6 +27,23 @@ public final class AudioFeature implements Feature {
               + " interrupts sound for a moment while audio restarts. Raw changes apply right"
               + " away; MMAP changes need a reboot.");
 
+  public static final Fix LHDC =
+      new Fix(
+          "audio.lhdc",
+          "LHDC for your Bluetooth headphones",
+          "ColorOS only offers the LHDC codec to headphones on its own list, so others fall back to"
+              + " a lower-quality codec.",
+          "ColorOS's Bluetooth stack enables LHDC v3 only for devices whose address appears in the"
+              + " [OplusA2dpEnableLhdcV3Codec] section of its interop list. Headphones that"
+              + " support LHDC but aren't listed connect with AAC or SBC instead.",
+          "Ember rebuilds the interop list from the stock file with the address prefixes you choose"
+              + " (the first three bytes, which identify the maker), and mounts it over the stock"
+              + " file. Nothing on the system partition is modified. It's applied when you save,"
+              + " and again at startup by a small helper.",
+          "A prefix covers every device from that maker that uses it. The headphones must support"
+              + " LHDC themselves. Turn Bluetooth off and on after saving; check the codec in"
+              + " Developer options while connected. Audio quality hasn't been measured.");
+
   public String id() {
     return "audio";
   }
@@ -36,7 +53,7 @@ public final class AudioFeature implements Feature {
   }
 
   public String description() {
-    return "Let the apps you choose use Android's low-latency audio paths.";
+    return "Low-latency audio paths for the apps you choose, and LHDC for your headphones.";
   }
 
   public int icon() {
@@ -44,14 +61,24 @@ public final class AudioFeature implements Feature {
   }
 
   public List<Fix> fixes() {
-    return Collections.singletonList(LOW_LATENCY);
+    return Arrays.asList(LOW_LATENCY, LHDC);
   }
 
   public List<DashboardControl> dashboard(Context c, FeatureHost h) {
-    return Collections.singletonList(
+    return Arrays.asList(
         DashboardControl.link(
                 "Low-latency audio", "Switched on per app; there's no global override.", "apps")
-            .fixes(LOW_LATENCY));
+            .fixes(LOW_LATENCY),
+        new DashboardControl(
+                "LHDC allowlist",
+                "Chosen Bluetooth headphones, set on the Audio page",
+                "Per-device list",
+                null,
+                "audio",
+                "",
+                "",
+                null)
+            .fixes(LHDC));
   }
 
   public View createPage(Context c, FeatureHost h) {
@@ -79,8 +106,10 @@ public final class AudioFeature implements Feature {
     card.addView(state);
     Views.primaryButton(Views.actions(card), "Choose apps", () -> h.openFeature("apps"));
 
+    LhdcSection.add(l, c, h);
+
     LinearLayout undo = Views.card(l);
-    Views.title(undo, "Undo audio changes");
+    Views.title(undo, "Undo low-latency audio changes");
     Views.heading(undo, "Restore the original file");
     Views.body(
         undo,

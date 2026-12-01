@@ -21,4 +21,11 @@ public interface FeatureHost {
   void showApp(String packageName);
 
   void message(String message);
+
+  /**
+   * Notes that a saved change only applies after a KernelSU soft reboot. The host shows a small,
+   * dismissible banner offering one and keeps collecting reasons, so several settings can be
+   * changed before a single soft reboot. Never reboots by itself. Safe to call from any thread.
+   */
+  default void softRebootPending(String reason) {}
 }

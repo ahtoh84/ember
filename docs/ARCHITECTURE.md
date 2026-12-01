@@ -4,11 +4,12 @@
 
 - `app`: navigation, operation hosting, shared Apps catalogue, Overview and Recovery. MainActivity knows the registry, not device commands. AppsFeature composes the public audio/display repositories.
 - `core`: Feature/FeatureHost contracts, the `Fix` explanation model, the design system (`Views` components, semantic dark/light colors, theme preference), shared icons, AndroidAssets adapter, injectable AssetSource, RootExecutor and shell quoting/staging/guards. RootExecutor and device repositories can run in JVM integration harnesses without an Android Activity.
-- `features/audio`: full-document policy editor and online-override lifecycle. Reuses the established root backup store so migration cannot overwrite the original baseline.
+- `features/audio`: full-document policy editor and online-override lifecycle. Reuses the established root backup store so migration cannot overwrite the original baseline. Also the LHDC v3 allowlist (`LhdcRepository`, `lhdc.sh`): the Bluetooth interop list rebuilt from the stock file with chosen address prefixes and bind-mounted over it.
 - `features/display`: refresh rule mapping/repository and the Vector entry point. Hook metadata is packaged by app; libxposed is compile-only. All firmware methods resolve before hooks install; partial hook installation is undone on an ordinary setup failure.
 - `features/wifi`: capability configuration and driver lifecycle are separate repositories. Nontrivial boot/install/recovery logic is in readable shell assets. Driver bytes are generated from a matching device module.
 - `features/gpu`: manual sysfs control and an optional one-shot root boot script. No Android foreground watcher.
 - `features/controller`: root service lifecycle, bounded localhost protocol client, native C daemon and its reproducible NDK asset build.
+- `features/google`: Google Integrations, merged from ColorCTS. `GoogleRepository` writes root-only `persist.ember.google.*` properties; `hook/GoogleModuleEntry` is a second Vector entry class in Ember's module (scope: System Framework, System UI, System Launcher, Google) that reads them. A switch's hooks install only when it was on as the process started and pass through once it's turned off, so OFF is immediate and ON needs a soft reboot.
 - `features/tools`: optional wireless-debug recovery. Adding this independent module required a registry entry and Gradle dependency, not changes to the main activity or root transport.
 
 Feature modules depend only on core. There is no feature-to-feature dependency, downloaded script/plugin loader, global tuning preset, custom client code or cloud service. This is a deliberately small Android-platform implementation; moving to another UI toolkit does not require rewriting the repositories.
@@ -24,6 +25,10 @@ Screen → FeatureHost confirmation → serialized worker → repository → sha
 - View creation does not write state, grant permissions, change root preferences or start optional services.
 - Operation history records labels/outcomes locally, not root outputs, tokens or device identifiers.
 
+## Soft reboot only
+
+Ember runs on a temporary (non-persistent) KernelSU root, so it never starts a full reboot. `Shell.softReboot` runs only `ksud soft-reboot` and refuses, with directions to KernelSU → Reboot → Soft reboot, when that command is missing. Features never soft reboot on their own: a change that needs one calls `FeatureHost.softRebootPending(reason)`, and MainActivity shows a dismissible slide-down banner and a dot on the always-available Soft reboot item in the side bar (top bar on phones). Reasons accumulate, so several settings can be changed before one soft reboot. Changes that depend on a kernel module or native service starting (Wi-Fi driver/6 GHz, MMAP audio) aren't confirmed to apply on a soft reboot.
+
 ## Persistent state and ownership
 
 | Area | State | Behavior |
@@ -33,6 +38,8 @@ Screen → FeatureHost confirmation → serialized worker → repository → sha
 | Wi-Fi | `/data/adb/oppopilot/wifi` | Original boot backup; exact patched driver; choices, pending marker and boot-specific last-load record. Files are root-owned and not exposed to app storage. |
 | Controller | `/data/adb/oppopilot/controller` | Native asset, private runtime token, original config/boot backups and supervisor metadata. Existing daemon config remains at its legacy path for compatibility. |
 | GPU | `/data/adb/oppopilot/gpu` | Optional startup frequency and known boot hash. Manual original values also retained under the manager root. |
+| Google | `persist.ember.google.{cts,hold,delay,hotword,powerkey,guard}` | Root-only properties; unset or invalid values read as defaults (all switches off). Writes are refused while ColorCTS is enabled in Vector. Import from ColorCTS reads its private `settings.xml` through root. Hey Google also sets/clears `voice_interaction_service` when it is Google's. |
+| LHDC | `/data/adb/oppopilot/lhdc`, `/data/adb/post-fs-data.d/oppopilot-lhdc.sh` | Prefix list, built interop list, helper hash and last status. Refused while the `lhdc_allowlist` KernelSU module is enabled or another tool's bind is on the file; failed readback restores the previous list. The stock file is never modified. |
 | Developer tools | `/data/adb/oppopilot/developer` | Prior helper backup and staged boot metadata. Current debugging switch is separate from boot/reconnect policy. |
 
 Unknown boot-file changes are not overwritten silently. Root-side backups survive APK removal. Normal script failures have rollback paths where implemented; abrupt death/power loss can leave retained markers/locks requiring deliberate recovery. These files are not a power-loss-proof database.

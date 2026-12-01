@@ -2,13 +2,14 @@
 package dev.mokomis.oppopilot.display;
 
 import android.util.Log;
+import dev.mokomis.oppopilot.core.Firmware;
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Device- and firmware-specific refresh policy hook for OPD2515 ColorOS 16. */
+/** Device- and firmware-specific refresh policy hook for OPD2515 on ColorOS 17. */
 public final class ModuleEntry extends XposedModule {
   private static final String TAG = "OppoPilotRefresh";
   private static final String POLICY_CLASS =
@@ -45,9 +46,8 @@ public final class ModuleEntry extends XposedModule {
             + installed,
         null);
     if (installed) return;
-    if (!"OPD2515".equals(android.os.Build.MODEL)
-        || android.os.Build.VERSION.SDK_INT != 36
-        || !colorOs16()) {
+    if (!Firmware.MODEL.equals(android.os.Build.MODEL)
+        || !Firmware.supported(android.os.Build.VERSION.SDK_INT, colorOs())) {
       note(Log.INFO, "Unsupported device; no refresh hook installed", null);
       return;
     }
@@ -108,16 +108,16 @@ public final class ModuleEntry extends XposedModule {
     }
   }
 
-  /** Same rule as the setup checklist and Shell.guard(): ColorOS 16 only, for now. */
-  private static boolean colorOs16() {
+  /** ColorOS version string, checked with the same rule as the setup checklist and Shell. */
+  private static String colorOs() {
     try {
       Object rom =
           Class.forName("android.os.SystemProperties")
               .getMethod("get", String.class)
               .invoke(null, "ro.build.version.oplusrom");
-      return String.valueOf(rom).matches("V?16(\\..*)?");
+      return String.valueOf(rom);
     } catch (Throwable t) {
-      return false;
+      return "";
     }
   }
 

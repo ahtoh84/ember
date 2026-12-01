@@ -172,13 +172,27 @@ public final class WifiFeature implements Feature {
       Views.caption(
           now,
           "Android's view of the connection. It doesn't show which band or width is in use.");
-      if (s.pending)
+      if (s.pending) {
         Views.callout(
-            controls,
-            Views.Tone.DANGER,
-            "An interrupted driver change needs attention",
-            "A driver operation didn't finish. Driver controls are hidden until it's resolved."
-                + " Keep USB connected and check Recovery before trying again.");
+                controls,
+                Views.Tone.DANGER,
+                "An interrupted driver change needs attention",
+                "A driver operation didn't finish, so the other driver controls are hidden. This"
+                    + " can happen if the startup helper is stopped mid-change, for example right"
+                    + " after a soft reboot. Ember can finish it without a reboot.");
+        Views.primaryButton(
+            Views.actions(controls),
+            "Finish the interrupted change…",
+            () ->
+                change(
+                    "Finish the interrupted driver change?",
+                    "If Ember's record shows the driver had finished loading in this boot and it's"
+                        + " still running, only the leftover marker is cleared. Otherwise the stock"
+                        + " driver is reloaded and checked. Wi-Fi is then turned on. Keep USB"
+                        + " connected.",
+                    "Finish",
+                    driver::finishInterrupted));
+      }
 
       access(Views.fixCard(controls, ACCESS), s);
       driverCard(Views.fixCard(controls, DRIVER), s);

@@ -1,7 +1,12 @@
 #!/system/bin/sh
 # OppoPilot managed gpu-v1
 # SPDX-License-Identifier: GPL-3.0-only
-[ "$(getprop ro.product.model)" = OPD2515 ] && [ "$(getprop ro.build.version.sdk)" = 36 ] || exit 1
+# Same firmware table as core/Firmware.java: ColorOS 17 on Android 17 only.
+[ "$(getprop ro.product.model)" = OPD2515 ] || exit 1
+case "$(getprop ro.build.version.sdk):$(getprop ro.build.version.oplusrom)" in
+ 37:V17|37:V17.*|37:17|37:17.*) ;;
+ *) exit 1 ;;
+esac
 D=/data/adb/oppopilot/gpu
 [ -f "$D/startup-mhz" ] || exit 0
 # No foreground polling. This is an explicit, one-shot global startup choice.
