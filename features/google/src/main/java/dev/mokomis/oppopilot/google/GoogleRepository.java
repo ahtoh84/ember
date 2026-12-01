@@ -18,6 +18,40 @@ public final class GoogleRepository {
   static final String MICTS = "com.parallelc.micts";
   static final String ROLE = "android.app.role.ASSISTANT";
   static final String STATE = "/data/adb/oppopilot/google";
+
+  /**
+   * Breeno, ColorOS's own assistant, competes with Google for the gesture bar, the power button and
+   * the wake word: the assistant and its screen recognition. ColorOS's general AI engine
+   * (com.oplus.aiunit) is deliberately left alone: other features such as photo editing and text
+   * scanning use it too.
+   */
+  static final String[] BREENO = {
+    "com.heytap.speechassist", "com.coloros.colordirectservice"
+  };
+
+  static PackageSwitch breeno(RootExecutor root) {
+    return new PackageSwitch(root, STATE + "/breeno-disabled", BREENO);
+  }
+
+  /** The switches that replace a Breeno function; Breeno is off while any of them is on. */
+  static final String[] REPLACES_BREENO = {
+    GoogleSettings.CTS, GoogleSettings.HOTWORD, GoogleSettings.POWER_KEY
+  };
+
+  /**
+   * After the properties are written: disable Breeno while any Google assistant switch is on,
+   * otherwise re-enable only the Breeno packages Ember disabled.
+   */
+  private static String breenoFollows() {
+    StringBuilder s = new StringBuilder("any=0\n");
+    for (String k : REPLACES_BREENO) s.append("[ \"$(getprop ").append(k).append(")\" != 1 ] || any=1\n");
+    return s.append("if [ \"$any\" = 1 ]; then\n")
+        .append(breeno(null).disableScript())
+        .append("else\n")
+        .append(breeno(null).enableScript(false))
+        .append("fi\n")
+        .toString();
+  }
   static final String EMBER = "dev.mokomis.oppopilot";
   static final String COLORCTS_PREFS = "/data/data/" + COLORCTS + "/shared_prefs/settings.xml";
 
@@ -81,6 +115,9 @@ public final class GoogleRepository {
      * "wakeup" (speech_assist_power_wakeup), "structure" and "screenshot" (assist_*_enabled).
      */
     public final Map<String, String> device;
+
+    /** Breeno's packages and which of them Ember disabled. */
+    public PackageSwitch.State breeno;
 
     /** Vector's state for Ember, or null when unknown. */
     public final String emberModule;
@@ -195,6 +232,8 @@ public final class GoogleRepository {
                 + "[ ! -f "
                 + COLORCTS_PREFS
                 + " ] || echo prefs\n"
+                + "echo @@breeno\n"
+                + breeno(null).readScript()
                 + "echo @@log\n"
                 + "vcli log cat | grep -oE 'Google integrations ready in [a-z]+' | sort -u || true\n"
                 + "echo @@modules\nvcli --json modules ls\n"
@@ -221,9 +260,11 @@ public final class GoogleRepository {
     Map<String, String> modules = listing(s.get("modules"), "PACKAGE", "STATUS");
     Map<String, String> scopeRows = listing(s.get("scope"), "APP_PACKAGE", "USER_ID");
     Map<String, String> device = new HashMap<>();
+    PackageSwitch.State breenoState =
+        breeno(null).parse(String.join("\n", s.getOrDefault("breeno", List.of())));
     for (String k : new String[] {"role", "wakeup", "structure", "screenshot"})
       device.put(k, first(s, k, ""));
-    return new Status(
+    Status st = new Status(
         raw,
         google,
         assistant,
@@ -236,6 +277,8 @@ public final class GoogleRepository {
         modules == null ? null : modules.getOrDefault(EMBER, "absent"),
         scopeRows == null ? null : scopeRows.keySet(),
         ready);
+    st.breeno = breenoState;
+    return st;
   }
 
   /**
@@ -262,6 +305,7 @@ public final class GoogleRepository {
     if (key.equals(GoogleSettings.POWER_KEY)) script.append(powerWakeup(value == 1));
     if (key.equals(GoogleSettings.CTS) || key.equals(GoogleSettings.HOTWORD))
       script.append(stopGoogleApp());
+    if (Arrays.asList(REPLACES_BREENO).contains(key)) script.append(breenoFollows());
     script.append("echo saved\n");
     root.run(script.toString());
     return "Saved.";
@@ -299,7 +343,7 @@ public final class GoogleRepository {
     if (hotword != null) script.append(voiceService(hotword == 1));
     Integer power = values.get(GoogleSettings.POWER_KEY);
     if (power != null) script.append(powerWakeup(power == 1));
-    script.append(stopGoogleApp()).append("echo saved\n");
+    script.append(stopGoogleApp()).append(breenoFollows()).append("echo saved\n");
     root.run(script.toString());
     return "Saved.";
   }
@@ -319,6 +363,7 @@ public final class GoogleRepository {
     script
         .append(voiceService(false))
         .append(powerWakeup(false))
+        .append(breeno(null).enableScript(false))
         .append(stopGoogleApp())
         .append("echo reset\n");
     root.run(script.toString());
