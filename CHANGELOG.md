@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — December 1, 2026
 
 - **One exact firmware.** Root operations accept ColorOS 17 on Android 17 only (ColorOS 16 dropped). A new setup-checklist item checks for the tested build `OPD2515_17.0.0.103(CN01)` and kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`. The Wi-Fi driver patch, thermal command and hooks were made for that build, and other builds are untested.
 - **Fork of [Mokomis/ember](https://github.com/Mokomis/ember)** with the changes below.
