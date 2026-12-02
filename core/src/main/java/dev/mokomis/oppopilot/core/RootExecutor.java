@@ -25,10 +25,19 @@ public final class RootExecutor {
   private static final int OUTPUT_LIMIT = 12 * 1024 * 1024;
 
   public synchronized String run(String script) throws Exception {
-    return run(script, 90);
+    return run(script, 90, OUTPUT_LIMIT);
   }
 
   public synchronized String run(String script, int seconds) throws Exception {
+    return run(script, seconds, OUTPUT_LIMIT);
+  }
+
+  /**
+   * As {@link #run(String, int)} but with an explicit output cap. Used for the one-off read of the
+   * ~21 MB Wi-Fi driver during analysis; keep the default elsewhere so a runaway command is bounded.
+   */
+  public synchronized String run(String script, int seconds, int maxBytes) throws Exception {
+    final int limit = maxBytes;
     Process process;
     try {
       process = launcher.start();
@@ -44,7 +53,7 @@ public final class RootExecutor {
                 byte[] chunk = new byte[8192];
                 int n;
                 while ((n = in.read(chunk)) != -1) {
-                  if (bytes.size() + n > OUTPUT_LIMIT)
+                  if (bytes.size() + n > limit)
                     throw new IOException("Root response exceeded size limit");
                   bytes.write(chunk, 0, n);
                 }

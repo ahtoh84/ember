@@ -50,8 +50,61 @@ public final class DriverRepository {
             + " $(sha /data/adb/wifi-fix/qca_cld3_wcn7750.nomlo.ko)\"\n");
   }
 
+  private static final String STOCK_PATH = "/vendor_dlkm/lib/modules/qca_cld3_wcn7750.ko";
+  private static final int DRIVER_MAX = 48 * 1024 * 1024;
+
+  /** Reads the stock driver once via root (base64) so it can be analysed in-process. */
+  byte[] readStockDriver() throws Exception {
+    String b64 =
+        root.run(
+            Shell.guard()
+                + "[ -r "
+                + STOCK_PATH
+                + " ] || fail 'Cannot read the stock Wi-Fi driver.'\n"
+                + "base64 "
+                + STOCK_PATH
+                + " | tr -d '\\n'\n",
+            60,
+            DRIVER_MAX);
+    return java.util.Base64.getMimeDecoder().decode(b64);
+  }
+
+  /**
+   * Works out the no-multi-link patch from the tablet's own driver and installs the backend. Reads
+   * the stock driver, finds the two guard branches in-process ({@link WifiDriverPatch}), and refuses
+   * — changing nothing — if the driver's shape isn't exactly what the patch expects. The patch is
+   * then applied on the tablet from Ember's offsets, each original word checked first, and the
+   * resulting file's checksum must match what Ember computed before anything is staged.
+   */
   public String install() throws Exception {
+    WifiDriverPatch.Result r = WifiDriverPatch.analyze(readStockDriver());
+    if (!r.patchable)
+      throw new Exception(
+          "Ember couldn't work out the no-multi-link patch for this build's Wi-Fi driver, so it"
+              + " left the driver alone: "
+              + String.join("; ", r.notes)
+              + ". The other Wi-Fi fixes don't need the custom driver.");
     byte[] boot = assets.read("oppopilot/wifi/boot.sh");
+    StringBuilder patch =
+        new StringBuilder()
+            .append("cp \"$STOCK\" \"$W/patched.ko\"\n")
+            .append(
+                "pat() { [ \"$(od -A n -t x1 -j $1 -N 4 \"$W/patched.ko\" | tr -d ' \\n')\" = \"$2\" ]"
+                    + " || fail \"Unexpected bytes in the Wi-Fi driver at offset $1.\"; printf"
+                    + " '\\003\\000\\000\\024' | dd of=\"$W/patched.ko\" bs=1 seek=$1 conv=notrunc"
+                    + " 2>/dev/null || fail 'Driver patch write failed.'; }\n");
+    for (int i = 0; i < r.offsets.length; i++)
+      patch.append("pat ").append(r.offsets[i]).append(' ').append(r.originalHex[i]).append('\n');
+    patch
+        .append("sha \"$STOCK\" > \"$W/stock.sha\"\nsha \"$W/patched.ko\" > \"$W/patched.sha\"\n")
+        .append("[ \"$(cat \"$W/stock.sha\")\" = ")
+        .append(Shell.quote(r.stockSha))
+        .append(" ] || fail 'The stock Wi-Fi driver changed during install.'\n")
+        .append("[ \"$(cat \"$W/patched.sha\")\" = ")
+        .append(Shell.quote(r.patchedSha))
+        .append(" ] || fail 'The patched driver did not match what Ember computed.'\n")
+        // verify_driver (in install-commit) uses these; refresh them from what we just recorded.
+        .append("STOCK_SHA=$(cat \"$W/stock.sha\"); PATCHED_SHA=$(cat \"$W/patched.sha\")\n");
     return root.run(
         prefix()
             + "NEW_BOOT_SHA="
@@ -60,9 +113,10 @@ public final class DriverRepository {
             + assets.text("oppopilot/wifi/install-preflight.sh")
             + "\n"
             + Shell.stage(W + "/runtime.sh", assets.read("oppopilot/wifi/runtime.sh"))
-            + Shell.stage(W + "/patch-driver.sh", assets.read("oppopilot/wifi/patch-driver.sh"))
             + Shell.stage(W + "/boot.staged", boot)
-            + assets.text("oppopilot/wifi/install-commit.sh"));
+            + patch
+            + assets.text("oppopilot/wifi/install-commit.sh"),
+        120);
   }
 
   private String owned() {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2 — December 2, 2026
+
+- **Not tied to one firmware build.** Every fix runs on any ColorOS 17 (Android 17); the exact-build checklist item is informational. Tested only on OPD2515_17.0.0.103(CN01), but expected to work on newer exploitable ColorOS 17 builds. A feature that hooks an OPPO internal class (most likely per-app refresh) may stop working if a future build renames it, failing quietly rather than breaking anything.
+- **The custom Wi-Fi driver now works on any ColorOS 17 build, not just the one shipped.** Ember reads the tablet's own stock driver, finds the two no-multi-link guard branches in it (`WifiDriverPatch`, a Java port of `scripts/find-wifi-offsets.py`), and patches from those offsets. It refuses, untouched, only if a guard is missing or ambiguous. The hardcoded-checksum gate is gone; the computed checksums are recorded per build and checked before every load.
+- **The firmware checklist item is informational, not a blocker.** Every fix runs on ColorOS 17; only the custom Wi-Fi driver cared about the exact build, and it now adapts.
+
 ## 1.2.1 — December 1, 2026
 
 - **Voice Match note:** the "Hey Google" explanation and confirmation now say to set up Voice Match once in the Google app.

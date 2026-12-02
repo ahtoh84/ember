@@ -37,15 +37,19 @@ public final class WifiFeature implements Feature {
               + " loading screen or a frame-capped game sends little, the link narrows, and the"
               + " next burst arrives on a link too narrow to carry it. No Android or driver"
               + " setting turns this off.",
-          "Ember copies this tablet's own stock Wi-Fi driver and changes two instructions so"
-              + " it connects as Wi-Fi 7 without multi-link. Without multi-link the width switching"
-              + " never starts. The copy is made only if the stock driver matches the exact"
-              + " expected checksum, and the original file on the system partition is never"
-              + " modified. A startup helper loads the copy after every boot.",
+          "Ember reads this tablet's own stock Wi-Fi driver, works out where the two multi-link"
+              + " guard instructions are for this exact firmware, and copies the driver with just"
+              + " those two changed, so it connects as Wi-Fi 7 without multi-link and the width"
+              + " switching never starts. It finds the spots by name in the driver rather than"
+              + " relying on a fixed checksum, so it adapts to ColorOS 17 updates; if the driver's"
+              + " shape has changed and the spots aren't clear, it refuses and leaves the driver"
+              + " alone. The original file on the system partition is never modified, and a startup"
+              + " helper loads the copy after every boot.",
           "Loading or removing the driver disconnects Wi-Fi for a few seconds, so keep USB"
               + " debugging available. This is not a width lock: 320 MHz still depends on your"
-              + " router. In one post-reboot check Wi-Fi needed an extra reconnect before it"
-              + " connected. Tested on one tablet and one firmware build.");
+              + " router. Ember checks each changed instruction and the result before loading it,"
+              + " but the patch is only verified on the one firmware it was built on; on a new"
+              + " build it's best-effort, so keep USB available the first time.");
 
   static final Fix THERMAL =
       new Fix(
@@ -265,24 +269,19 @@ public final class WifiFeature implements Feature {
           card,
           "\"Running\" comes from Ember's own load record for this boot. Another root tool"
               + " could have changed the driver since.");
+      if (s.installed && !s.pending && !s.load.equals("patched"))
+        Views.caption(
+            card,
+            "Staged but not loaded yet. Installing doesn't restart Wi-Fi on its own — tap Apply"
+                + " now to load it, or it loads at the next soft reboot.");
       if (s.pending) return;
       LinearLayout actions = Views.actions(card);
       if (!s.installed) {
-        Views.primaryButton(
-            actions,
-            "Install custom driver…",
-            () ->
-                change(
-                    "Install the custom driver?",
-                    "Ember builds a patched copy of this tablet's own driver and takes over"
-                        + " starting it at boot. A recognized older Wi-Fi helper is backed up"
-                        + " first.\n\nNothing changes in the running driver until you apply it or"
-                        + " reboot.",
-                    "Install",
-                    driver::install));
+        Views.primaryButton(actions, "Install custom driver…", this::installThenOffer);
         return;
       }
-      if (!s.load.equals("patched")) Views.primaryButton(actions, "Apply now…", this::apply);
+      if (!s.load.equals("patched"))
+        Views.primaryButton(actions, s.startup ? "Apply now (staged)…" : "Apply now…", this::apply);
       if (!s.current) Views.button(actions, "Update startup helper…", this::update);
       Views.dangerButton(
           actions,
@@ -352,6 +351,42 @@ public final class WifiFeature implements Feature {
                         + " yours may not have the faulty sensor.",
                     "Turn on",
                     () -> driver.thermal(true)));
+    }
+
+    /** Stages the driver, then (since staging alone changes nothing visible) offers to load it. */
+    void installThenOffer() {
+      h.confirm(
+          "Install the custom driver?",
+          "Ember reads this tablet's own driver, works out the no-multi-link patch for this"
+              + " firmware and builds a patched copy, then takes over starting it at boot. If it"
+              + " can't find the patch spots cleanly, it stops and changes nothing. A recognized"
+              + " older Wi-Fi helper is backed up first.\n\nThis only stages the driver; Wi-Fi isn't"
+              + " touched until you load it.",
+          "Install",
+          () ->
+              h.task(
+                  "Installing custom driver",
+                  () -> {
+                    driver.install();
+                    return WifiStatus.read(h.root(), assets);
+                  },
+                  s -> {
+                    render(s);
+                    h.confirm(
+                        "Load the custom driver now?",
+                        "The patched driver is staged and its checksum verified, but the running"
+                            + " driver is still stock. Loading it now reconnects Wi-Fi for a few"
+                            + " seconds. Or skip, and it loads at your next soft reboot.",
+                        "Load now",
+                        () ->
+                            h.task(
+                                "Restarting Wi-Fi with the custom driver",
+                                () -> {
+                                  driver.apply();
+                                  return WifiStatus.read(h.root(), assets);
+                                },
+                                this::render));
+                  }));
     }
 
     void apply() {

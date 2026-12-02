@@ -153,3 +153,11 @@ Device commands that were run by hand while porting ColorCTS are now Ember actio
 - **Update block and Breeno:** `PackageSwitchTest` runs the generated scripts against a fake `pm`. On the tablet, reads only: `com.oplus.ota` and the Breeno packages were already disabled by the user, so Ember recorded none of them. No write was made.
 - **Developer options/USB debugging** were found off after this soft reboot (they stayed on after earlier ones). The cause wasn't found before the log rolled over.
 - 1.2.1: `com.oplus.aiunit` was removed from the automatic Breeno list because other ColorOS features use it, and the Voice Match setup step was added to the "Hey Google" text. Published without the planned clean-install test or a multi-hour check of the Hans fix.
+
+## In-app Wi-Fi offset finding (December 2, 2026)
+
+- `WifiDriverPatch` (Java) ports `scripts/find-wifi-offsets.py`: it parses the driver's ELF symbol table, finds the one conditional +12 skip in each of the two guard functions, and refuses if a function is missing, stripped or ambiguous. `WifiDriverPatchTest` checks this against a synthetic AArch64 ELF (clean, stripped, ambiguous, missing-branch, non-ELF).
+- **On the tablet, read-only:** the Java analyzer run against the live `/vendor_dlkm/.../qca_cld3_wcn7750.ko` independently reproduced the shipped offsets (`0x4a8e60`, `0x3e1e98`) and both checksums (`9e3f0c7d…`, `a5e66a2c…`). The on-device patch generation, driven by those offsets against a throwaway copy, produced the known-good patched driver byte-for-byte. No device state was changed.
+- The driver install now reads the stock driver, analyses it, and generates the patch from the result; `runtime.sh` reads the computed checksums from `$W/stock.sha`/`$W/patched.sha`, falling back to the built-in constants (which the recovery tests still use). The firmware checklist item is now advisory.
+- **Not exercised this session:** a full install + live driver swap (`apply`) on the tablet, and the patch on a *different* ColorOS 17 build (none available). The swap mechanism itself is unchanged from before.
+

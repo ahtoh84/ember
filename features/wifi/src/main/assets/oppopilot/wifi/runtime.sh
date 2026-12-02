@@ -3,8 +3,13 @@
 # Shared by foreground lifecycle operations and the boot watcher. No system partition writes.
 W=/data/adb/oppopilot/wifi
 STOCK=/vendor_dlkm/lib/modules/qca_cld3_wcn7750.ko
+# Defaults for the build this release shipped with. When Ember works out the patch from the
+# tablet's own driver (any ColorOS 17 build), it records that driver's checksums here and these
+# files take over; absent, the built-in values apply (and the recovery tests use these).
 STOCK_SHA=9e3f0c7da2c14e163ab406486ccf69cd647a328432898073bca2c744e6797389
 PATCHED_SHA=a5e66a2c2685cc9eab987354ae857db0817c87a525f665b9d5446c44b40bf98b
+[ ! -f "$W/stock.sha" ] || STOCK_SHA=$(cat "$W/stock.sha")
+[ ! -f "$W/patched.sha" ] || PATCHED_SHA=$(cat "$W/patched.sha")
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 fail() { echo "$*" >&2; exit 1; }
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$W/log"; }

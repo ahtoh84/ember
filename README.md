@@ -2,11 +2,11 @@
 
 **One root app that fixes what holds the OPPO Pad Mini (OPD2515) back, especially for game streaming. Now updated for ColorOS 17 china ROM on temproot with Google AI integrations and another feature or 2**
 
-> **One exact firmware: OPD2515_17.0.0.103(CN01), ColorOS 17 (V17.0.0) on Android 17, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k` using Ttimerroot exploit to gain kernelsu access in jailbreak mode (temporary).** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (hey google hotword, hold bottom bar for Circle to Search, hold power button for gemini) and an LHDC allowlist that fixes the lack of lhdc support. The Wi-Fi driver patch only fits that build's driver; root operations refuse other ColorOS/Android versions, and the setup checklist flags any other build or kernel. Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
+> **For ColorOS 17 (Android 17) on the OPPO Pad Mini (OPD2515).** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (hey google hotword, hold bottom bar for Circle to Search, hold power button for gemini) and an LHDC allowlist that fixes the lack of lhdc support. It is **no longer tied to one exact build**: the Wi-Fi driver patch is worked out from your own driver, and the other fixes run on any ColorOS 17. It has only been **tested on OPD2515_17.0.0.103(CN01)** (V17.0.0, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`, rooted via the TimerRoot temporary KernelSU exploit), and should work just as well on newer exploitable ColorOS 17 builds — though a feature that hooks an OPPO internal class may stop working if a future build renames it or changes it heavily (it fails quietly and says so; it won't break the tablet). Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
 
-**Version 1.2.1** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
+**Version 1.2.2** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
 
-Release APKs are signed with this certificate (SHA-256): `78:7C:E7:64:E1:08:21:73:C0:E8:F0:37:AB:33:F8:F3:AC:A7:A6:AD:A9:E8:69:85:6E:C0:06:A3:40:A1:52:E0`. Check with `apksigner verify --print-certs Ember-1.2.1.apk`.
+Release APKs are signed with this certificate (SHA-256): `78:7C:E7:64:E1:08:21:73:C0:E8:F0:37:AB:33:F8:F3:AC:A7:A6:AD:A9:E8:69:85:6E:C0:06:A3:40:A1:52:E0`. Check with `apksigner verify --print-certs Ember-1.2.2.apk`.
 
 **Installing:** this release is signed with a different key from Mokomis's releases and from debug builds, so Android won't install it over them. Uninstall the old Ember first. That loses its root grant, Vector scope and history, but not root helpers or device settings.
 
@@ -84,7 +84,7 @@ The setup checklist that opens on first start checks each of these and walks you
 
 ## Install
 
-1. Download `Ember-1.2.1.apk` from the [latest release](https://github.com/okpossibility-oss/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
+1. Download `Ember-1.2.2.apk` from the [latest release](https://github.com/okpossibility-oss/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
 2. In **KernelSU → Superuser**, turn on root for **Ember**.
 3. Open Ember and work through the **setup checklist**, then tap **Proceed**.
 4. Use the **Dashboard** to see what is on, and each feature's page to change it. **Apps** holds the per-app refresh rate and audio choices.
@@ -134,7 +134,7 @@ Boot helpers are root-owned files under `/data/adb/oppopilot` and `/data/adb/ser
 
 ## Firmware
 
-Only ColorOS 17 on Android 17 is accepted, and only build OPD2515_17.0.0.103(CN01) with the kernel above has been tested. ColorOS 16 support was dropped because the Wi-Fi driver patch, thermal command and hooks are built for ColorOS 17. After an OTA, check the setup checklist's *Tested firmware build and kernel* item, and recompute the Wi-Fi offsets with `scripts/find-wifi-offsets.py` before using the custom driver.
+Ember accepts any ColorOS 17 on Android 17 (ColorOS 16 was dropped: the Wi-Fi driver patch, thermal command and hooks are built for ColorOS 17). It is not pinned to one build — the Wi-Fi driver patch is derived from your own driver at install time and refuses, untouched, if that driver's shape has changed. It has been tested only on OPD2515_17.0.0.103(CN01) with the kernel above; newer exploitable ColorOS 17 builds are expected to work too. A feature that hooks an OPPO internal class or method (most likely the per-app refresh hook) may silently stop working if a newer build renames it; the setup checklist and each feature's status show what attached. `scripts/find-wifi-offsets.py` is the standalone copy of the in-app Wi-Fi offset finder, for inspecting a new build's driver by hand.
 
 ## Build and checks
 

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-sh "$W/patch-driver.sh" "$STOCK" "$W/patched.ko"
+# Ember already wrote $W/patched.ko from the stock driver, with $W/stock.sha and $W/patched.sha.
 verify_driver
 chmod 600 "$W/patched.ko"
-chmod 700 "$W/runtime.sh" "$W/patch-driver.sh" "$W/boot.staged"
+chmod 700 "$W/runtime.sh" "$W/boot.staged"
 rm -f "$W/thermal-enabled" "$W/keep-adb-wifi" "$W/driver-enabled"
 if [ -f /data/adb/service.d/wifi-fix.sh ]; then
  [ ! -L /data/adb/service.d/wifi-fix.sh ] || fail 'Legacy loader is a symlink'

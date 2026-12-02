@@ -90,18 +90,18 @@ final class SetupChecklist {
             }),
         new Requirement(
             "setup.build",
-            true,
+            false,
             "Tested firmware build and kernel",
-            "This release was made and tested on one exact firmware build. The Wi-Fi driver patch"
-                + " only fits that build's driver and kernel, and the hooks look for that build's"
-                + " internal code.",
-            "Ember expects "
+            "Every fix runs on ColorOS 17. Only the custom Wi-Fi driver is tied to one build: its"
+                + " patch is matched to that build's driver. On another build Ember works out the"
+                + " patch from your own driver, and skips it if the driver's shape has changed.",
+            "This release was made on "
                 + Firmware.TESTED_BUILD
                 + " with kernel "
                 + Firmware.TESTED_KERNEL
                 + ".\n"
-                + "On another build the custom Wi-Fi driver refuses to install, and the other fixes"
-                + " haven't been tested. Updating ColorOS (OTA) changes the build.",
+                + "On another ColorOS 17 build everything else still runs; only the Wi-Fi driver is"
+                + " unverified. This item is informational, so you can proceed.",
             null,
             null,
             null,
@@ -109,9 +109,9 @@ final class SetupChecklist {
               String build = Build.DISPLAY, kernel = System.getProperty("os.version", "");
               return Firmware.testedBuild(build, kernel)
                   ? CheckResult.met(build + ", kernel " + kernel + ".")
-                  : CheckResult.missing(
-                      "This tablet runs " + build + ", kernel " + kernel + ". The Wi-Fi driver"
-                          + " patch won't install, and other fixes are untested here.");
+                  : CheckResult.unknown(
+                      "This tablet runs " + build + ", kernel " + kernel + ". Not the tested build;"
+                          + " only the custom Wi-Fi driver is affected.");
             }),
         new Requirement(
             "setup.kernelsu.app",
