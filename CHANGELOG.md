@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 — December 6, 2026
+
+- **Gemini: protect it, and detect/fix if disabled.** The Google app routes the assistant/voice session through Gemini (`com.google.android.apps.bard`), so if it gets disabled the power button and Hey Google break — and re-enabling it alone doesn't recover until a soft reboot. Gemini is now in the "Protect Google apps" guard, and the Google Integrations page shows a Gemini row with a one-tap **Enable Gemini** (which flags a soft reboot) when it's disabled.
+
 ## 1.2.2 — December 2, 2026
 
 - **Not tied to one firmware build.** Every fix runs on any ColorOS 17 (Android 17); the exact-build checklist item is informational. Tested only on OPD2515_17.0.0.103(CN01), but expected to work on newer exploitable ColorOS 17 builds. A feature that hooks an OPPO internal class (most likely per-app refresh) may stop working if a future build renames it, failing quietly rather than breaking anything.

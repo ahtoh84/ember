@@ -73,12 +73,15 @@ public final class GoogleFeature implements Feature {
       new Fix(
           "google.guard",
           "Protect Google apps",
-          "The HeyTap app store can disable or hide Play Store, Play Services and the Google app.",
+          "The HeyTap app store can disable or hide Play Store, Play Services, the Google app and"
+              + " Gemini.",
           "OPPO's app store has been seen disabling Google's core apps on China firmware, which"
-              + " breaks sign-in, updates and everything above.",
+              + " breaks sign-in, updates and everything above. If Gemini is disabled, the power"
+              + " button and Hey Google stop working (the assistant session routes through Gemini),"
+              + " and re-enabling it alone doesn't fix it until a soft reboot.",
           "Requests from the HeyTap store to disable or hide Play Store, Play Services, Google"
-              + " Services Framework or the Google app are refused. You and every other app can"
-              + " still disable them.",
+              + " Services Framework, the Google app or Gemini are refused. You and every other app"
+              + " can still disable them.",
           "Only covers the two OPPO store package names." + CAVEAT_RESTART);
 
   public String id() {
@@ -300,6 +303,22 @@ public final class GoogleFeature implements Feature {
       action(card, h, refresh, "Enable Google app…", "Enable the Google app?",
           "China ColorOS ships it disabled. It's enabled with Android's package manager.", "Enable",
           repo::enableGoogleApp, null);
+
+    if (!s.geminiApp.equals("absent")) {
+      boolean geminiOn = s.geminiApp.equals("enabled");
+      Views.statusRow(card, "Gemini", geminiOn, geminiOn ? "Enabled" : "Disabled");
+      if (!geminiOn) {
+        Views.caption(
+            card,
+            "The power button and Hey Google route the assistant session through Gemini. While it's"
+                + " disabled, both stop working. \"Protect Google apps\" keeps the HeyTap store from"
+                + " disabling it.");
+        action(card, h, refresh, "Enable Gemini…", "Enable Gemini?",
+            "The assistant session routes through Gemini, so disabling it breaks the power button"
+                + " and Hey Google. Re-enabling needs a soft reboot to restore the live session.",
+            "Enable", repo::enableGemini, "Gemini re-enabled");
+      }
+    }
 
     boolean assistant = s.googleAssistantDefault();
     Views.statusRow(card, "Default digital assistant", assistant, assistant ? "Google" : s.assistant.isEmpty() ? "None" : "Not Google");

@@ -24,7 +24,10 @@ final class AppGuardHooks {
               "com.android.vending",
               "com.google.android.gms",
               "com.google.android.gsf",
-              "com.google.android.googlequicksearchbox"));
+              "com.google.android.googlequicksearchbox",
+              // Gemini: the Google app delegates the voice/assistant session to it. If the store
+              // disables it, the power button and Hey Google break until a soft reboot.
+              "com.google.android.apps.bard"));
   private static final Set<String> BLOCKED_CALLERS =
       new HashSet<>(Arrays.asList("com.heytap.market", "com.oppo.market"));
   /** COMPONENT_ENABLED_STATE_DISABLED, _DISABLED_USER, _DISABLED_UNTIL_USED. */

@@ -13,6 +13,7 @@ import java.util.regex.*;
  */
 public final class GoogleRepository {
   static final String GSA = "com.google.android.googlequicksearchbox";
+  static final String BARD = "com.google.android.apps.bard";
   static final String COLORCTS = "com.parallelc.coloroscts";
   /** The HyperOS module by the same author; it hooks the same contextual search service. */
   static final String MICTS = "com.parallelc.micts";
@@ -101,6 +102,9 @@ public final class GoogleRepository {
     /** "enabled", "disabled" or "absent". */
     public final String googleApp;
 
+    /** Gemini app state: "enabled", "disabled" or "absent". The assistant session routes to it. */
+    public final String geminiApp;
+
     public final String assistant, voiceService;
     public final boolean colorCtsInstalled, colorCtsPrefs;
 
@@ -131,6 +135,7 @@ public final class GoogleRepository {
     Status(
         Map<String, String> raw,
         String googleApp,
+        String geminiApp,
         String assistant,
         String voiceService,
         boolean colorCtsInstalled,
@@ -144,6 +149,7 @@ public final class GoogleRepository {
       this.raw = raw;
       this.values = GoogleSettings.effective(raw);
       this.googleApp = googleApp;
+      this.geminiApp = geminiApp;
       this.assistant = assistant;
       this.voiceService = voiceService;
       this.colorCtsInstalled = colorCtsInstalled;
@@ -215,6 +221,16 @@ public final class GoogleRepository {
                 + " | grep -qx 'package:"
                 + GSA
                 + "'; then echo disabled; else echo absent; fi\n"
+                + "echo @@gemini\n"
+                + "if pm list packages -e "
+                + BARD
+                + " | grep -qx 'package:"
+                + BARD
+                + "'; then echo enabled; elif pm list packages "
+                + BARD
+                + " | grep -qx 'package:"
+                + BARD
+                + "'; then echo disabled; else echo absent; fi\n"
                 + "echo @@assistant\nsettings get secure assistant\n"
                 + "echo @@voice\nsettings get secure voice_interaction_service\n"
                 + "echo @@role\ncmd role get-role-holders "
@@ -247,6 +263,7 @@ public final class GoogleRepository {
     Map<String, String> raw =
         GoogleSettings.parseGetprop(String.join("\n", s.getOrDefault("props", List.of())));
     String google = first(s, "google", "absent");
+    String gemini = first(s, "gemini", "absent");
     String assistant = first(s, "assistant", "");
     String voice = first(s, "voice", "");
     if (assistant.equals("null")) assistant = "";
@@ -267,6 +284,7 @@ public final class GoogleRepository {
     Status st = new Status(
         raw,
         google,
+        gemini,
         assistant,
         voice,
         cts.contains("installed"),
@@ -472,6 +490,23 @@ public final class GoogleRepository {
             + " app is still disabled.'\n"
             + "echo ok\n");
     return "The Google app is enabled.";
+  }
+
+  /**
+   * Re-enables Gemini. The Google app routes the assistant/voice session through it, so disabling it
+   * breaks the power button and Hey Google. Re-enabling alone doesn't restore the live session, so
+   * the caller should prompt a soft reboot afterwards.
+   */
+  public String enableGemini() throws Exception {
+    root.run(
+        Shell.guard()
+            + "pm list packages " + BARD + " | grep -qx 'package:" + BARD + "' || fail 'Gemini is"
+            + " not installed.'\n"
+            + "pm enable " + BARD + " >/dev/null\n"
+            + "pm list packages -e " + BARD + " | grep -qx 'package:" + BARD + "' || fail 'Gemini is"
+            + " still disabled.'\n"
+            + "echo ok\n");
+    return "Gemini enabled. Soft reboot to restore the power button and Hey Google.";
   }
 
   /**
