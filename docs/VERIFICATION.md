@@ -161,3 +161,10 @@ Device commands that were run by hand while porting ColorCTS are now Ember actio
 - The driver install now reads the stock driver, analyses it, and generates the patch from the result; `runtime.sh` reads the computed checksums from `$W/stock.sha`/`$W/patched.sha`, falling back to the built-in constants (which the recovery tests still use). The firmware checklist item is now advisory.
 - **Not exercised this session:** a full install + live driver swap (`apply`) on the tablet, and the patch on a *different* ColorOS 17 build (none available). The swap mechanism itself is unchanged from before.
 
+## In-app updater (December 6, 2026)
+
+- `core/AppUpdate` (pure) parses the GitHub releases/latest JSON, picks the Ember APK/sha256 assets (GitHub hosts only), and compares dotted versions numerically. `AppUpdateTest` covers version compare, parsing, the host allowlist, and rejection of a foreign-hosted asset. Validated against the **live** `releases/latest` JSON: it extracted v1.2.3, both github.com asset URLs, and correct newer/older results.
+- `features/updates/AppUpdater` (Android) downloads over HTTPS (GitHub only, redirect-capped, size-capped), verifies the APK's SHA-256 against the published `.sha256`, verifies the APK is signed by the running app's own certificate (`GET_SIGNING_CERTIFICATES`), and installs with root `pm install -r`. It never downgrades and confirms first.
+- The Updates tab hosts both the system-update block and the Ember self-update; the dashboard shows a dismissible "update available" banner (Overview), cached and throttled to one network check per day.
+- **Not exercised on the tablet:** the download + signer-check + `pm install -r` path and the UI. The device currently runs a debug-signed build, so the signer check would (correctly) refuse the release APK; the full install path only applies to release-to-release updates.
+

@@ -1,0 +1,56 @@
+package dev.mokomis.oppopilot.tests;
+
+import dev.mokomis.oppopilot.core.AppUpdate;
+
+/** Version comparison, GitHub release parsing, and the asset-URL allowlist for the in-app updater. */
+public final class AppUpdateTest {
+  static void check(boolean v, String what) {
+    if (!v) throw new AssertionError(what);
+  }
+
+  public static void main(String[] args) {
+    // Version compare: numeric, dotted, padded, suffix-tolerant.
+    check(AppUpdate.isNewer("1.2.3", "1.2.4"), "patch bump newer");
+    check(AppUpdate.isNewer("1.2.3", "1.3.0"), "minor bump newer");
+    check(!AppUpdate.isNewer("1.2.3", "1.2.3"), "same is not newer");
+    check(!AppUpdate.isNewer("1.2.3", "1.2.2"), "older is not newer");
+    check(!AppUpdate.isNewer("1.2.10", "1.2.9"), "numeric not lexical (10 > 9)");
+    check(AppUpdate.isNewer("1.2.9", "1.2.10"), "numeric not lexical (10 > 9) reverse");
+    check(AppUpdate.compare("1.2", "1.2.0") == 0, "missing parts are zero");
+    check(!AppUpdate.isNewer("1.2.3", "1.2.3-cos17"), "suffix ignored, equal");
+    check(AppUpdate.isNewer("v1.2.3", "v1.2.4"), "leading v tolerated");
+
+    // Asset-URL allowlist: only GitHub hosts.
+    check(AppUpdate.isGithubDownload("https://github.com/okpossibility-oss/ember/releases/download/v1.2.3/Ember-1.2.3.apk"), "github.com ok");
+    check(AppUpdate.isGithubDownload("https://objects.githubusercontent.com/x/y"), "objects host ok");
+    check(!AppUpdate.isGithubDownload("https://evil.example.com/Ember-9.9.9.apk"), "foreign host rejected");
+    check(!AppUpdate.isGithubDownload("http://github.com/x.apk"), "non-https rejected");
+
+    // Parse a realistic (trimmed) GitHub releases/latest payload.
+    String json =
+        "{\"tag_name\":\"v1.2.3\",\"name\":\"Ember 1.2.3\",\"body\":\"Line one\\nLine two \\\"q\\\"\","
+            + "\"assets\":["
+            + "{\"name\":\"Ember-1.2.3.apk\",\"browser_download_url\":\"https://github.com/okpossibility-oss/ember/releases/download/v1.2.3/Ember-1.2.3.apk\"},"
+            + "{\"name\":\"Ember-1.2.3.apk.sha256\",\"browser_download_url\":\"https://github.com/okpossibility-oss/ember/releases/download/v1.2.3/Ember-1.2.3.apk.sha256\"}"
+            + "]}";
+    AppUpdate.Release r = AppUpdate.parse(json);
+    check(r != null, "parsed");
+    check(r.tag.equals("v1.2.3") && r.versionName.equals("1.2.3"), "tag/version: " + r.tag + "/" + r.versionName);
+    check(r.apkName.equals("Ember-1.2.3.apk"), "apk name: " + r.apkName);
+    check(r.apkUrl.endsWith("/Ember-1.2.3.apk") && !r.apkUrl.endsWith(".sha256"), "apk url: " + r.apkUrl);
+    check(r.shaUrl != null && r.shaUrl.endsWith(".apk.sha256"), "sha url: " + r.shaUrl);
+    check(r.notes.equals("Line one\nLine two \"q\""), "notes decoded: [" + r.notes + "]");
+    check(AppUpdate.isNewer("1.2.2", r.versionName), "release is newer than 1.2.2");
+
+    // A release that points its APK at a non-GitHub host yields no usable apkUrl.
+    String evil =
+        "{\"tag_name\":\"v9.9.9\",\"assets\":[{\"name\":\"Ember-9.9.9.apk\",\"browser_download_url\":\"https://evil.example.com/Ember-9.9.9.apk\"}]}";
+    check(AppUpdate.parse(evil) == null, "foreign-hosted apk gives no release");
+
+    // No tag, or no apk asset → null.
+    check(AppUpdate.parse("{\"name\":\"x\"}") == null, "no tag → null");
+    check(AppUpdate.parse("{\"tag_name\":\"v1.0\",\"assets\":[]}") == null, "no apk asset → null");
+
+    System.out.println("PASS: app-update version compare, release parsing and host allowlist");
+  }
+}

@@ -48,7 +48,7 @@ final class OverviewFeature implements Feature {
   private static final class Page {
     final Context c;
     final FeatureHost h;
-    final LinearLayout root, summary, sections;
+    final LinearLayout root, banner, summary, sections;
 
     Page(Context c, FeatureHost h) {
       this.c = c;
@@ -59,6 +59,9 @@ final class OverviewFeature implements Feature {
           "Dashboard",
           "What each fix is doing on this tablet right now. Nothing changes until you confirm.",
           this::refresh);
+      banner = new LinearLayout(c);
+      banner.setOrientation(LinearLayout.VERTICAL);
+      root.addView(banner, new LinearLayout.LayoutParams(-1, -2));
       summary = new LinearLayout(c);
       root.addView(summary, new LinearLayout.LayoutParams(-1, -2));
       sections = new LinearLayout(c);
@@ -77,6 +80,7 @@ final class OverviewFeature implements Feature {
     }
 
     List<Section> read() {
+      dev.mokomis.oppopilot.updates.AppUpdater.maybeRefresh(c);
       List<Section> found = new ArrayList<>();
       for (Feature feature : FeatureRegistry.all()) {
         try {
@@ -119,6 +123,44 @@ final class OverviewFeature implements Feature {
       stat(String.valueOf(unknown), "Unknown", color.op_text_secondary);
       sections.removeAllViews();
       for (Section s : found) section(s);
+      renderUpdateBanner();
+    }
+
+    /** Dismissible "update available" notice at the top of the dashboard. */
+    void renderUpdateBanner() {
+      banner.removeAllViews();
+      dev.mokomis.oppopilot.core.AppUpdate.Release r =
+          dev.mokomis.oppopilot.updates.AppUpdater.availableUpdate(c);
+      if (r == null) return;
+      Views.callout(
+          banner,
+          Views.Tone.INFO,
+          "Update available: Ember " + r.versionName,
+          "A newer Ember release is on GitHub. Updating installs it in place, verified against"
+              + " its checksum and signing key.");
+      LinearLayout actions = Views.actions(banner);
+      Views.primaryButton(
+          actions,
+          "Update…",
+          () ->
+              h.confirm(
+                  "Install Ember " + r.versionName + "?",
+                  "Ember downloads this release from GitHub, checks its checksum and that it's signed"
+                      + " with the same key as your copy, then installs it over the current version."
+                      + " Ember briefly closes. Your settings and root helpers are kept.",
+                  "Install",
+                  () ->
+                      h.task(
+                          "Downloading and installing " + r.versionName,
+                          () -> dev.mokomis.oppopilot.updates.AppUpdater.downloadAndInstall(c, h.root(), r),
+                          h::message)));
+      Views.button(
+          actions,
+          "Dismiss",
+          () -> {
+            dev.mokomis.oppopilot.updates.AppUpdater.dismiss(c, r.versionName);
+            banner.removeAllViews();
+          });
     }
 
     void stat(String value, String label, int tone) {

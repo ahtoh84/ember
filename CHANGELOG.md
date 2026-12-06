@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 — December 6, 2026
+
+- **In-app updater, in the Updates tab.** Ember checks its GitHub releases and installs a newer one in place with root. It installs only an APK that matches the release's published SHA-256 and is signed by the same key as the running copy, so a tampered or foreign APK is refused; it never downgrades and asks first. The source is hard-locked to the project's repo (github.com only). When a newer release is detected, the dashboard shows a dismissible "Update available" banner with one-tap update. (Self-update only works between builds signed with the same key, e.g. release-to-release.)
+
 ## 1.2.3 — December 6, 2026
 
 - **Gemini: protect it, and detect/fix if disabled.** The Google app routes the assistant/voice session through Gemini (`com.google.android.apps.bard`), so if it gets disabled the power button and Hey Google break — and re-enabling it alone doesn't recover until a soft reboot. Gemini is now in the "Protect Google apps" guard, and the Google Integrations page shows a Gemini row with a one-tap **Enable Gemini** (which flags a soft reboot) when it's disabled.

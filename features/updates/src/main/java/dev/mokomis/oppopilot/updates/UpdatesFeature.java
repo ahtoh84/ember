@@ -31,16 +31,29 @@ public final class UpdatesFeature implements Feature {
               + " Other OPPO updaters for apps, carrier settings and feature configs are left"
               + " alone.");
 
+  static final Fix APP =
+      new Fix(
+          "updates.app",
+          "Update Ember from GitHub",
+          "Ember isn't on an app store, so updates mean fetching and installing the APK by hand.",
+          "New Ember releases are published on GitHub. Without this you'd download each APK and"
+              + " install it yourself.",
+          "Ember checks its GitHub releases and installs a newer one in place using root. It installs"
+              + " only an APK that matches the release's published SHA-256 and is signed by the same"
+              + " key as the copy you're running, so a tampered or foreign APK is refused.",
+          "Downloads from github.com only. Never downgrades, and asks before installing. Ember"
+              + " briefly closes while it updates.");
+
   public String id() {
     return "updates";
   }
 
   public String title() {
-    return "System updates";
+    return "Updates";
   }
 
   public String description() {
-    return "Keep ColorOS on the firmware build Ember was made for.";
+    return "Keep ColorOS on this firmware build, and update Ember itself.";
   }
 
   public int icon() {
@@ -48,7 +61,7 @@ public final class UpdatesFeature implements Feature {
   }
 
   public List<Fix> fixes() {
-    return Collections.singletonList(BLOCK);
+    return Arrays.asList(BLOCK, APP);
   }
 
   static PackageSwitch ota(RootExecutor root) {
@@ -96,7 +109,51 @@ public final class UpdatesFeature implements Feature {
     LinearLayout card = Views.fixCard(page, BLOCK);
     card.addView(state);
     read[0].run();
+
+    appUpdateCard(page, c, h);
     return Views.scroll(page);
+  }
+
+  /** "Ember app" section: current version, check GitHub, and install a newer release. */
+  private void appUpdateCard(LinearLayout page, Context c, FeatureHost h) {
+    LinearLayout card = Views.fixCard(page, APP);
+    Views.statusRow(card, "Installed version", null, AppUpdater.installedVersion(c));
+    LinearLayout box = new LinearLayout(c);
+    box.setOrientation(LinearLayout.VERTICAL);
+    card.addView(box);
+    Views.primaryButton(
+        Views.actions(card),
+        "Check for updates",
+        () -> h.task("Checking GitHub for updates", () -> AppUpdater.refresh(c), r -> renderApp(c, h, box, r)));
+  }
+
+  private void renderApp(Context c, FeatureHost h, LinearLayout box, AppUpdate.Release r) {
+    box.removeAllViews();
+    if (r == null) {
+      Views.caption(box, "Couldn't read a release from GitHub. Try again later.");
+      return;
+    }
+    if (!AppUpdate.isNewer(AppUpdater.installedVersion(c), r.versionName)) {
+      Views.statusRow(box, "Latest release", Boolean.TRUE, r.versionName + " · up to date");
+      return;
+    }
+    Views.statusRow(box, "Latest release", Boolean.FALSE, r.versionName + " · update available");
+    if (!r.notes.isEmpty()) {
+      LinearLayout more = Views.disclosure(box, "What's new in " + r.versionName, "updates.app.notes", true);
+      Views.output(more, r.notes);
+    }
+    Views.primaryButton(
+        Views.actions(box),
+        "Download & install " + r.versionName + "…",
+        () ->
+            h.confirm(
+                "Install Ember " + r.versionName + "?",
+                "Ember downloads this release from GitHub, checks its checksum and that it's signed"
+                    + " with the same key as your copy, then installs it over the current version."
+                    + " Ember briefly closes. Your settings and root helpers are kept.",
+                "Install",
+                () -> h.task("Downloading and installing " + r.versionName,
+                    () -> AppUpdater.downloadAndInstall(c, h.root(), r), h::message)));
   }
 
   private static void render(LinearLayout box, PackageSwitch.State s, FeatureHost h, Runnable refresh) {
