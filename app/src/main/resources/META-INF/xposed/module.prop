@@ -1,7 +1,7 @@
 id=dev.mokomis.oppopilot
 name=Ember
-version=v1.2.5
-versionCode=10
+version=v1.2.6
+versionCode=11
 author=OPD2515 community test
 description=OPD2515 on ColorOS 17 (OPD2515_17.0.0.103): per-app refresh rate (System Framework) and Google integrations — Circle to Search, Hey Google, power-button assistant, Google app protection (System Framework, System UI, System Launcher, Google).
 minApiVersion=102

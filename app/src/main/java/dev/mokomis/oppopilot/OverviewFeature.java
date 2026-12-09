@@ -72,6 +72,7 @@ final class OverviewFeature implements Feature {
     View view() {
       View view = Views.scroll(root);
       refresh();
+      checkForUpdateInBackground();
       return view;
     }
 
@@ -79,8 +80,22 @@ final class OverviewFeature implements Feature {
       h.task("Reading device status", this::read, this::render);
     }
 
+    /**
+     * Refreshes the update cache off the blocking dashboard task, then redraws just the banner. The
+     * network call (throttled to once a day) must never sit inside "Reading device status".
+     */
+    void checkForUpdateInBackground() {
+      Thread t =
+          new Thread(
+              () -> {
+                dev.mokomis.oppopilot.updates.AppUpdater.maybeRefresh(c);
+                banner.post(this::renderUpdateBanner);
+              });
+      t.setDaemon(true);
+      t.start();
+    }
+
     List<Section> read() {
-      dev.mokomis.oppopilot.updates.AppUpdater.maybeRefresh(c);
       List<Section> found = new ArrayList<>();
       for (Feature feature : FeatureRegistry.all()) {
         try {
