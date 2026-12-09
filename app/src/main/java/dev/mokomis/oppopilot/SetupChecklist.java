@@ -22,6 +22,8 @@ import java.util.concurrent.Executor;
 final class SetupChecklist {
   private static final String PREFS = "ui", DONE = "setup.v1";
   private static final String KERNELSU = "me.weishu.kernelsu";
+  /** Root-manager app packages Ember can see by name (others of the family are found via ksud). */
+  private static final String[] MANAGERS = {"me.weishu.kernelsu", "com.rifsxd.ksunext"};
 
   static boolean needed(Context c) {
     return !c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(DONE, false);
@@ -114,25 +116,39 @@ final class SetupChecklist {
                           + " only the custom Wi-Fi driver is affected.");
             }),
         new Requirement(
-            "setup.kernelsu.app",
-            true,
-            "KernelSU app",
-            "KernelSU is how the tablet is rooted. Its app decides which apps get root access.",
-            "Tap Download KernelSU and install the app from its official releases.\n"
-                + "Root the tablet with it. The app alone isn't enough: it also needs a KernelSU"
-                + " kernel or a boot image patched by the app, which means unlocking the bootloader"
-                + " first. Follow the installation guide at kernelsu.org.\n"
-                + "Come back to Ember. The list checks again by itself.",
-            "Download KernelSU",
-            "https://github.com/tiann/KernelSU/releases",
-            null,
+            "setup.manager",
+            false,
+            "Kernel-level root manager",
+            "Ember needs root from a KernelSU-based manager: KernelSU, KernelSU Next, SukiSU Ultra,"
+                + " SukiSU Nova, BakaSU, YukiSU or FinaSU. No bootloader unlock is required — this"
+                + " tablet uses temporary (jailbreak) root.",
+            "If you don't have one, install a KernelSU-based manager and get temporary root with"
+                + " Shark-en (tap Download Shark-en).\n"
+                + "Then grant Ember root in the next step. The list checks again by itself.",
+            "Download Shark-en",
+            "https://github.com/kpgc10kai/Shark-en",
+            KERNELSU,
             (c, root) -> {
+              // Managers we can see by name (KernelSU, KernelSU Next). Others of the family
+              // aren't visible by package; all of them install ksud, checked with root below.
+              for (String pkg : MANAGERS) {
+                try {
+                  android.content.pm.PackageInfo info = c.getPackageManager().getPackageInfo(pkg, 0);
+                  return CheckResult.met("Root manager installed: " + pkg + " " + info.versionName + ".");
+                } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+                }
+              }
               try {
-                android.content.pm.PackageInfo info =
-                    c.getPackageManager().getPackageInfo(KERNELSU, 0);
-                return CheckResult.met("Installed, version " + info.versionName + ".");
-              } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-                return CheckResult.missing("The KernelSU app isn't installed.");
+                String out = root.run("[ -e /data/adb/ksud ] && echo yes || echo no\n").trim();
+                return out.endsWith("yes")
+                    ? CheckResult.met("A KernelSU-based root manager is active.")
+                    : CheckResult.missing(
+                        "No KernelSU-based root manager found. Install one and temp-root with Shark-en.");
+              } catch (Exception e) {
+                // Other forks aren't visible before root; the Root access check below is the gate.
+                return CheckResult.unknown(
+                    "Confirmed once you grant Ember root below. If you don't have a manager yet,"
+                        + " install one and temp-root with Shark-en.");
               }
             }),
         new Requirement(
@@ -160,28 +176,33 @@ final class SetupChecklist {
         new Requirement(
             "setup.kernelsu.active",
             true,
-            "KernelSU is the root provider",
-            "Ember's startup helpers and Wi-Fi configuration use KernelSU's own tools, so other"
-                + " root solutions aren't enough.",
-            "Root this tablet with KernelSU rather than another root solution. Check the"
-                + " KernelSU app's home screen: it should say it's working.",
+            "KernelSU-based root provider",
+            "Ember's soft reboot, startup helpers and Wi-Fi configuration use KernelSU's own tool"
+                + " (ksud), so the root must come from KernelSU or a compatible fork — not Magisk,"
+                + " APatch or another solution.",
+            "Root this tablet with KernelSU or a compatible fork (KernelSU Next, SukiSU, and the"
+                + " like). Check the manager's home screen: it should say it's working.",
             null,
             null,
             KERNELSU,
             (c, root) -> {
               String out;
               try {
+                // ksud lives at /data/adb/ksud on current KernelSU and its forks; older/alternate
+                // layouts keep it under /data/adb/ksu/bin. Accept either so forks don't fail here.
                 out =
                     root.run(
                         Shell.guard()
-                            + "if [ -x /data/adb/ksu/bin/ksud ]; then echo yes; else echo no;"
-                            + " fi\n");
+                            + "if [ -e /data/adb/ksud ] || [ -x /data/adb/ksu/bin/ksud ]; then echo"
+                            + " yes; else echo no; fi\n");
               } catch (Exception e) {
                 return CheckResult.unknown("Can't check until Ember has root access.");
               }
               return out.trim().equals("yes")
-                  ? CheckResult.met("KernelSU is active.")
-                  : CheckResult.missing("Root works, but KernelSU's tools weren't found.");
+                  ? CheckResult.met("A KernelSU-based root provider is active.")
+                  : CheckResult.missing(
+                      "Root works, but KernelSU's tool (ksud) wasn't found — Ember needs KernelSU or"
+                          + " a compatible fork.");
             }));
   }
 

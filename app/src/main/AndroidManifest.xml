@@ -6,6 +6,7 @@
   <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
   <package android:name="com.razer.bianca"/>
   <package android:name="me.weishu.kernelsu"/>
+  <package android:name="com.rifsxd.ksunext"/>
  </queries>
  <application android:label="Ember" android:icon="@drawable/ic_ember" android:theme="@style/Ember" android:allowBackup="false" android:supportsRtl="true">
   <activity android:name=".MainActivity" android:exported="true">

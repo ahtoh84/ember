@@ -63,7 +63,7 @@ Driver/controller backend update controls preserve choices and original baseline
 
 ## Setup checklist
 
-On first start (and from Recovery) MainActivity shows `SetupChecklist` before the main screens. It runs the app's base `Requirement`s (supported device, KernelSU app, root granted, KernelSU active) and then every feature's `requirements()`, in order, on the shared worker. Checks are read-only and may return MET, MISSING or UNKNOWN (for example, when root isn't available yet or a log has rolled over). Items not met show why they matter, directions, an official download link and a shortcut to KernelSU. Proceed is always available; with required items missing it asks first. Completion is stored locally (`ui` preferences, `setup.v1`).
+On first start (and from Recovery) MainActivity shows `SetupChecklist` before the main screens. It runs the app's base `Requirement`s (supported device, a KernelSU-based root manager, root granted, KernelSU active) and then every feature's `requirements()`, in order, on the shared worker. Checks are read-only and may return MET, MISSING or UNKNOWN (for example, when root isn't available yet or a log has rolled over). Items not met show why they matter, directions, an official download link and a shortcut to KernelSU. Proceed is always available; with required items missing it asks first. Completion is stored locally (`ui` preferences, `setup.v1`).
 
 ## Design system and explanations
 

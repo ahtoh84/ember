@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5 — December 6, 2026
+
+- **Setup checklist: generic across KernelSU forks.** The "KernelSU-based root provider" check now accepts `ksud` at either `/data/adb/ksud` or `/data/adb/ksu/bin/ksud`, so forks that ship only the canonical path no longer fail it. It also no longer assumes KernelSU specifically or mentions unlocking the bootloader. It now accepts any KernelSU-based manager (KernelSU, KernelSU Next, SukiSU Ultra/Nova, BakaSU, YukiSU, FinaSU) — detected by the shared `/data/adb/ksud` when the app can't see the package — and points to Shark-en for temporary root.
+
 ## 1.2.4 — December 6, 2026
 
 - **In-app updater, in the Updates tab.** Ember checks its GitHub releases and installs a newer one in place with root. It installs only an APK that matches the release's published SHA-256 and is signed by the same key as the running copy, so a tampered or foreign APK is refused; it never downgrades and asks first. The source is hard-locked to the project's repo (github.com only). When a newer release is detected, the dashboard shows a dismissible "Update available" banner with one-tap update. (Self-update only works between builds signed with the same key, e.g. release-to-release.)

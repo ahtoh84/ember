@@ -4,9 +4,9 @@
 
 > **For ColorOS 17 (Android 17) on the OPPO Pad Mini (OPD2515).** This is a fork of [Mokomis/ember](https://github.com/Mokomis/ember) with Google Integrations (hey google hotword, hold bottom bar for Circle to Search, hold power button for gemini) and an LHDC allowlist that fixes the lack of lhdc support. It is **no longer tied to one exact build**: the Wi-Fi driver patch is worked out from your own driver, and the other fixes run on any ColorOS 17. It has only been **tested on OPD2515_17.0.0.103(CN01)** (V17.0.0, kernel `6.12.69-android16-6-g242e1a07f878-ab15865446-4k`, rooted via the TimerRoot temporary KernelSU exploit), and should work just as well on newer exploitable ColorOS 17 builds — though a feature that hooks an OPPO internal class may stop working if a future build renames it or changes it heavily (it fails quietly and says so; it won't break the tablet). Root is assumed to be temporary: Ember only ever offers a KernelSU soft reboot.
 
-**Version 1.2.4** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
+**Version 1.2.5** · [Download](https://github.com/okpossibility-oss/ember/releases/latest) · [What was tested](docs/VERIFICATION.md) · [Recovery](docs/RECOVERY.md)
 
-Release APKs are signed with this certificate (SHA-256): `78:7C:E7:64:E1:08:21:73:C0:E8:F0:37:AB:33:F8:F3:AC:A7:A6:AD:A9:E8:69:85:6E:C0:06:A3:40:A1:52:E0`. Check with `apksigner verify --print-certs Ember-1.2.4.apk`.
+Release APKs are signed with this certificate (SHA-256): `78:7C:E7:64:E1:08:21:73:C0:E8:F0:37:AB:33:F8:F3:AC:A7:A6:AD:A9:E8:69:85:6E:C0:06:A3:40:A1:52:E0`. Check with `apksigner verify --print-certs Ember-1.2.5.apk`.
 
 **Installing:** this release is signed with a different key from Mokomis's releases and from debug builds, so Android won't install it over them. Uninstall the old Ember first. That loses its root grant, Vector scope and history, but not root helpers or device settings.
 
@@ -84,7 +84,7 @@ The setup checklist that opens on first start checks each of these and walks you
 
 ## Install
 
-1. Download `Ember-1.2.4.apk` from the [latest release](https://github.com/okpossibility-oss/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
+1. Download `Ember-1.2.5.apk` from the [latest release](https://github.com/okpossibility-oss/ember/releases/latest) and install it. Unlock the tablet and approve ColorOS's install prompt if it asks.
 2. In **KernelSU → Superuser**, turn on root for **Ember**.
 3. Open Ember and work through the **setup checklist**, then tap **Proceed**.
 4. Use the **Dashboard** to see what is on, and each feature's page to change it. **Apps** holds the per-app refresh rate and audio choices.
@@ -93,7 +93,7 @@ Ember was called **OppoPilot** before 1.0 and keeps the same package ID (`dev.mo
 
 ## Features in detail
 
-- **Setup checklist:** on first start Ember checks, without changing anything, that this is a supported tablet, that the KernelSU app is installed, that Ember has root, that KernelSU is the root provider, and that Zygisk Next, Vector and Ember's hook are in place for per-app refresh rates. Each item is ticked or marked; anything missing gets numbered steps for doing it in KernelSU or Vector, with an official download link and buttons that open KernelSU or bring up Vector's notification. The list checks again by itself when you come back to Ember; you then tap Proceed. Rerun it from Recovery.
+- **Setup checklist:** on first start Ember checks, without changing anything, that this is a supported tablet, that a KernelSU-based root manager is present (KernelSU or a compatible fork), that Ember has root, that KernelSU is the root provider, and that Zygisk Next, Vector and Ember's hook are in place for per-app refresh rates. Each item is ticked or marked; anything missing gets numbered steps for doing it in KernelSU or Vector, with an official download link and buttons that open KernelSU or bring up Vector's notification. The list checks again by itself when you come back to Ember; you then tap Proceed. Rerun it from Recovery.
 - **Explained fixes:** every fix states the problem it addresses, how Ember changes the device to fix it, and its costs and unverified parts, right next to its controls.
 - **Dashboard:** live state of every fix, grouped by feature with active/off/unknown counts, text-labeled green ON / red OFF / gray unknown pills and switches, and links to each page. Actions stay unchanged until confirmed; saved choices and observed runtime states are labeled separately.
 - **Dark by default:** a modern dark theme with a remembered light-theme toggle; side-rail navigation on tablets and tabs on narrow screens.
