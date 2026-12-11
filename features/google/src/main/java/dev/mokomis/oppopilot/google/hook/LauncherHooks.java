@@ -81,7 +81,10 @@ final class LauncherHooks {
       HookEnv.error("launcher feature flags", t);
     }
 
-    if (consumer == null) return true;
+    if (consumer == null) {
+      installObfuscatedC17(cl);
+      return true;
+    }
     Class<?> companion = HookEnv.optionalClass(cl, consumer.getName() + "$Companion");
     List<Class<?>> owners = new ArrayList<>();
     if (companion != null) owners.add(companion);
@@ -198,6 +201,103 @@ final class LauncherHooks {
         HookEnv.error("taskbar lookup", t);
       }
     return true;
+  }
+
+  /**
+   * ColorOS 17.0.1+ (R8-obfuscated OplusLauncher, including tablet Taskbar stashed handle):
+   * resolves the renamed {@code FeatureOption} gates, {@code OplusHideNavHandleController$INSTANCE},
+   * {@code OplusCuiInputConsumer} companion starter/support check, and long-press listener via
+   * {@link LauncherDexScanner}, hooks them, and deoptimizes all callers so ART inlining doesn't
+   * bypass the hooks.
+   */
+  private static void installObfuscatedC17(ClassLoader cl) {
+    LauncherDexScanner.Result r = LauncherDexScanner.resolve(cl);
+    if (r == null) {
+      HookEnv.info("obfuscated launcher CUI targets not found");
+      return;
+    }
+    try {
+      // Deoptimize callers first so boot/odex inlining never skips our gate hooks.
+      for (Executable caller : r.callers) HookEnv.deoptimize(caller);
+
+      HookEnv.hook(r.circleGate, TRUE_WHEN_ON);
+      HookEnv.hook(r.hiddenGate, TRUE_WHEN_ON);
+      if (r.geminiGate != null) {
+        HookEnv.hook(
+            r.geminiGate,
+            chain ->
+                (HookEnv.on(GoogleSettings.CTS) || HookEnv.on(GoogleSettings.CORNER_ASSIST))
+                    ? true
+                    : chain.proceed());
+      }
+      HookEnv.hook(
+          r.handleSupport,
+          chain -> {
+            if (!HookEnv.on(GoogleSettings.CTS)) return chain.proceed();
+            try {
+              return r.navEligible();
+            } catch (Throwable t) {
+              HookEnv.error("launcher navEligible check failed", t);
+              return false;
+            }
+          });
+      if (r.cuiSupportGate != null) HookEnv.hook(r.cuiSupportGate, TRUE_WHEN_ON);
+
+      // Replace startCircleToSearch(int type, Context) so long-press opens Circle to Search
+      // directly (instead of trying to launch disabled Breeno SpeechService).
+      HookEnv.hook(
+          r.cuiStarter,
+          chain -> {
+            if (!HookEnv.on(GoogleSettings.CTS)) return chain.proceed();
+            trigger("CUI starter type " + chain.getArg(0));
+            return null;
+          });
+      HookEnv.deoptimize(r.cuiStarter);
+
+      if (r.cuiLongPress != null) {
+        HookEnv.hook(
+            r.cuiLongPress,
+            chain -> {
+              if (!HookEnv.on(GoogleSettings.CTS)) return chain.proceed();
+              long before = lastTrigger;
+              Object res = null;
+              try {
+                res = chain.proceed();
+              } catch (Throwable t) {
+                HookEnv.error("obfuscated CUI long-press callback threw", t);
+              }
+              if (lastTrigger == before) trigger("CUI long-press fallback");
+              return res;
+            });
+        HookEnv.deoptimize(r.cuiLongPress);
+      }
+
+      if (r.cuiConsumerClass != null) {
+        for (Constructor<?> k : r.cuiConsumerClass.getDeclaredConstructors()) {
+          HookEnv.hook(
+              k,
+              chain -> {
+                Object res = chain.proceed();
+                int hold = HookEnv.setting(GoogleSettings.HOLD);
+                if (hold != 0 && HookEnv.on(GoogleSettings.CTS)) setHold(chain.getThisObject(), hold);
+                return res;
+              });
+        }
+      }
+
+      HookEnv.info(
+          "obfuscated C17 launcher CUI hooks installed (callers="
+              + r.callers.size()
+              + " support="
+              + (r.cuiSupportGate != null)
+              + " lp="
+              + (r.cuiLongPress != null)
+              + " consumer="
+              + (r.cuiConsumerClass != null)
+              + ")");
+    } catch (Throwable t) {
+      HookEnv.error("obfuscated C17 launcher CUI hook install failed", t);
+    }
   }
 
   private static Class<?> firstOptionalClass(ClassLoader cl, String... names) {
