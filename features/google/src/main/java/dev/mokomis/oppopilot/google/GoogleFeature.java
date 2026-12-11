@@ -44,6 +44,28 @@ public final class GoogleFeature implements Feature {
               "需安装并启用 Google 应用，建议将 Google 设为默认数字助理。启用本功能或任一 Google 助理功能期间，小布会被自动禁用。系统大更新可能改变内部类名。"
                   + CAVEAT_RESTART_ZH);
 
+  public static final Fix CORNER_ASSIST =
+      new Fix(
+          "google.cornerassist",
+          "Corner swipe opens the assistant",
+          "Swiping inward from the bottom-left or bottom-right corner does not launch Google"
+              + " Assistant or Gemini on China ColorOS.",
+          "ColorOS's launcher disables the corner-swipe assistant signal on China builds, and"
+              + " SystemUI drops corner-swipe assist requests behind an export-region check.",
+          "Ember restores the launcher's corner-assistant availability callback and lets"
+              + " corner-swipe assist requests pass SystemUI's region gate to open your default"
+              + " digital assistant (Google / Gemini) without hijacking them into Circle to Search.",
+          "Needs gesture navigation and Google set as the default digital assistant. Breeno is"
+              + " disabled while this or another Google assistant feature is on."
+              + CAVEAT_RESTART)
+          .zh(
+              "底角上滑呼出 Google 助理",
+              "国行 ColorOS 从屏幕左下角或右下角向内滑动时无法唤起 Google 助理或 Gemini。",
+              "国行桌面会关闭角落助理可用状态上报，且系统界面（SystemUI）会因非海外版区域判断拦截角落唤起请求。",
+              "Ember 恢复桌面的角落助理可用状态信号，并在系统界面处理角落唤起请求时放行区域校验，直接呼出默认数字助理（Google / Gemini），且不与长按手势条圈定即搜冲突。",
+              "需使用全面屏手势导航并将 Google 设为默认数字助理。启用本功能期间小布会被自动禁用。"
+                  + CAVEAT_RESTART_ZH);
+
   public static final Fix HOTWORD =
       new Fix(
           "google.hotword",
@@ -121,8 +143,8 @@ public final class GoogleFeature implements Feature {
 
   public String description() {
     return I18n.t(
-        "Circle to Search, \"Hey Google\" and the assistant on China ColorOS.",
-        "在国行 ColorOS 上启用圈定即搜、“Hey Google”、电源键 Gemini 与应用保护。");
+        "Circle to Search, corner swipe, \"Hey Google\" and the assistant on China ColorOS.",
+        "在国行 ColorOS 上启用圈定即搜、底角上滑呼出助理、“Hey Google”、电源键 Gemini 与应用保护。");
   }
 
   public int icon() {
@@ -130,7 +152,7 @@ public final class GoogleFeature implements Feature {
   }
 
   public List<Fix> fixes() {
-    return Arrays.asList(CTS, HOTWORD, POWER_KEY, GUARD);
+    return Arrays.asList(CTS, CORNER_ASSIST, HOTWORD, POWER_KEY, GUARD);
   }
 
   public List<Requirement> requirements() {
@@ -222,6 +244,12 @@ public final class GoogleFeature implements Feature {
         GoogleSettings.CTS,
         I18n.t("Circle to Search", "圈定即搜"),
         I18n.t("Long-press the gesture bar", "长按底部手势条触发")
+      },
+      {
+        CORNER_ASSIST,
+        GoogleSettings.CORNER_ASSIST,
+        I18n.t("Corner swipe assistant", "底角上滑助理"),
+        I18n.t("Swipe from bottom corners for Google", "左下/右下角向内滑呼出 Google")
       },
       {
         HOTWORD,
@@ -318,6 +346,15 @@ public final class GoogleFeature implements Feature {
     }
 
     toggle(
+        Views.fixCard(body, CORNER_ASSIST),
+        s,
+        repo,
+        h,
+        refresh,
+        GoogleSettings.CORNER_ASSIST,
+        I18n.t("Corner swipe opens the assistant", "底角上滑呼出助理"),
+        null);
+    toggle(
         Views.fixCard(body, HOTWORD),
         s,
         repo,
@@ -367,9 +404,9 @@ public final class GoogleFeature implements Feature {
             h.confirm(
                 I18n.t("Turn off all Google integrations?", "关闭所有 Google 集成？"),
                 I18n.t(
-                    "Gesture bar, \"Hey Google\", power button and app protection go back to"
-                        + " ColorOS's behaviour straight away. Nothing restarts.",
-                    "手势条、语音唤醒、电源键与应用保护将立即恢复 ColorOS 默认行为，不会触发重启。"),
+                    "Gesture bar, corner swipe, \"Hey Google\", power button and app protection go"
+                        + " back to ColorOS's behaviour straight away. Nothing restarts.",
+                    "手势条、底角上滑、语音唤醒、电源键与应用保护将立即恢复 ColorOS 默认行为，不会触发重启。"),
                 I18n.t("Turn off", "全部关闭"),
                 () ->
                     h.task(
@@ -639,6 +676,7 @@ public final class GoogleFeature implements Feature {
         + I18n.t("\nHold time: ", "\n长按时长：")
         + (v.get(GoogleSettings.HOLD) == 0 ? I18n.t("ColorOS default", "系统默认") : v.get(GoogleSettings.HOLD) + " ms")
         + I18n.t("\nDelay: ", "\n弹出延迟：") + v.get(GoogleSettings.DELAY) + " ms"
+        + I18n.t("\nCorner swipe assistant: ", "\n底角上滑助理：") + onOff(v.get(GoogleSettings.CORNER_ASSIST))
         + I18n.t("\n\"Hey Google\": ", "\n“Hey Google”：") + onOff(v.get(GoogleSettings.HOTWORD))
         + I18n.t("\nPower button assistant: ", "\n电源键助理：") + onOff(v.get(GoogleSettings.POWER_KEY))
         + I18n.t("\nProtect Google apps: ", "\n保护 Google 应用：") + onOff(v.get(GoogleSettings.GUARD));
